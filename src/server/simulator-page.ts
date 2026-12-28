@@ -3,7 +3,7 @@ export const SIMULATOR_PAGE = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NotaWA Simulator</title>
+  <title>DealNota Simulator</title>
   <style>
     body { font-family: sans-serif; margin: 0; background: #ece5dd; }
     main { max-width: 480px; margin: 0 auto; min-height: 100vh; background: #efeae2; display: flex; flex-direction: column; }
@@ -20,7 +20,7 @@ export const SIMULATOR_PAGE = `<!doctype html>
 </head>
 <body>
   <main>
-    <header>NotaWA Simulator · Phase 0</header>
+    <header>DealNota Simulator · Phase 0</header>
     <div id="log"></div>
     <form id="chat">
       <input id="text" autocomplete="off" placeholder="Forward pesanan atau ketik OK" />

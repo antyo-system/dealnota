@@ -1,6 +1,6 @@
-# NotaWA: Strategi Penjualan dan Akuisisi Klien (0 ke 10)
+# DealNota: Strategi Penjualan dan Akuisisi Klien (0 ke 10)
 
-Dokumen ini adalah panduan lapangan untuk founder sebagai sales pertama NotaWA. Semua langkah dirancang organik tanpa biaya iklan, tanpa KOL, dan tanpa tim sales sampai 10 klien berbayar pertama rutin melakukan top-up ulang.
+Dokumen ini adalah panduan lapangan untuk founder sebagai sales pertama DealNota. Semua langkah dirancang organik tanpa biaya iklan, tanpa KOL, dan tanpa tim sales sampai 10 klien berbayar pertama rutin melakukan top-up ulang.
 
 ## 1. Profil Klien Ideal (dan Siapa yang Dihindari)
 
@@ -38,11 +38,11 @@ Jangan berjualan dengan istilah "AI", "SaaS", atau "otomatisasi". Jual hasil lan
   > "Pakai dulu gratis 15 nota buat transaksi minggu ini. Tidak ada biaya bulanan. Minggu depan saya mampir atau chat lagi untuk tanya enak atau tidaknya."
 
 ### Skrip outreach WhatsApp (untuk kenalan atau referensi)
-> "Halo Kak [Nama], aku Antonius. Kemarin kepikiran bisnis [nama usaha] yang orderannya ramai di WA. Aku lagi bikin alat WA ringan bernama NotaWA: chat order yang sudah deal tinggal di-forward, langsung jadi nota PDF pakai nama toko dan otomatis mencatat siapa yang masih DP atau tempo. Tanpa aplikasi tambahan dan tanpa input stok. Mau coba gratis 15 nota dulu? Kalau cocok baru beli kuota Rp 50.000 untuk 20 nota."
+> "Halo Kak [Nama], aku Antonius. Kemarin kepikiran bisnis [nama usaha] yang orderannya ramai di WA. Aku lagi bikin alat WA ringan bernama DealNota: chat order yang sudah deal tinggal di-forward, langsung jadi nota PDF pakai nama toko dan otomatis mencatat siapa yang masih DP atau tempo. Tanpa aplikasi tambahan dan tanpa input stok. Mau coba gratis 15 nota dulu? Kalau cocok baru beli kuota Rp 50.000 untuk 20 nota."
 
 ### Jawaban untuk 4 keberatan paling sering muncul
 1. **"Saya takut AI membalas pelanggan saya aneh-aneh."**
-   > "Tenang Pak, NotaWA tidak pernah membalas pelanggan Bapak. Bapak tetap membalas pembeli sendiri seperti biasa. Bot hanya menerima pesan yang Bapak forward di belakang layar."
+   > "Tenang Pak, DealNota tidak pernah membalas pelanggan Bapak. Bapak tetap membalas pembeli sendiri seperti biasa. Bot hanya menerima pesan yang Bapak forward di belakang layar."
 2. **"Ribet tidak? Saya gaptek dan tidak sempat input barang."**
    > "Tidak ada dashboard dan tidak ada input daftar barang. Cukup simpan 1 nomor WA, lalu forward chat pesanan seperti biasa."
 3. **"Harganya berapa? Takut kena biaya bulanan padahal lagi sepi."**

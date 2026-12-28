@@ -98,7 +98,7 @@ export function createNotaEngine(input: {
 
   let conversation = createConversationState(
     input.tenantId,
-    input.webEditUrl ?? "https://notawa.app/edit/demo",
+    input.webEditUrl ?? "https://dealnota.com/edit/demo",
     input.debounceMs ?? DEFAULT_DEBOUNCE_MS,
   );
   let draft: OrderDraft | null = null;

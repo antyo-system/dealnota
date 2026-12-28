@@ -10,7 +10,7 @@ import {
 
 describe("conversation guard", () => {
   it("holds the default 10s debounce window", () => {
-    let state = createConversationState("tenant-a", "https://notawa.app/edit/1");
+    let state = createConversationState("tenant-a", "https://dealnota.com/edit/1");
     state = enqueueIncomingMessage(state, {
       tenantId: "tenant-a",
       text: "mawar 2 iket",
@@ -25,7 +25,7 @@ describe("conversation guard", () => {
   });
 
   it("locks the buffer immediately after Reply #1 and enters revision", () => {
-    let state = createConversationState("tenant-a", "https://notawa.app/edit/1");
+    let state = createConversationState("tenant-a", "https://dealnota.com/edit/1");
     state = enqueueIncomingMessage(state, {
       tenantId: "tenant-a",
       text: "mawar 2 iket",
@@ -44,7 +44,7 @@ describe("conversation guard", () => {
   });
 
   it("blocks a 4th bot reply and points to the web edit link", () => {
-    let state = createConversationState("tenant-a", "https://notawa.app/edit/1");
+    let state = createConversationState("tenant-a", "https://dealnota.com/edit/1");
     for (let i = 0; i < 3; i += 1) {
       const requested = requestBotReply(state);
       expect(requested.decision.allowed).toBe(true);
@@ -54,7 +54,7 @@ describe("conversation guard", () => {
     const blocked = requestBotReply(state);
     expect(blocked.decision.allowed).toBe(false);
     if (!blocked.decision.allowed) {
-      expect(blocked.decision.message).toContain("https://notawa.app/edit/1");
+      expect(blocked.decision.message).toContain("https://dealnota.com/edit/1");
     }
     expect(blocked.state.botReplyCount).toBe(3);
   });

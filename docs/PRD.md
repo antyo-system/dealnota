@@ -1,14 +1,14 @@
-# NotaWA — Product Requirements (v1)
+# DealNota — Product Requirements (v1)
 
 Dokumen ini merangkum apa yang dibangun di v1, untuk siapa, dan bagaimana keberhasilannya diukur di 2027. Baca dalam sekitar 5 menit.
 
 ## 1. Ringkasan Produk
 
-NotaWA adalah asisten admin WhatsApp 1-on-1 untuk grosir, supplier PO, katering, dan jasa B2B/konsultatif.
+DealNota adalah asisten admin WhatsApp 1-on-1 untuk grosir, supplier PO, katering, dan jasa B2B/konsultatif.
 
-Penjual tetap membalas pembeli sendiri di WA. Setelah deal, penjual cukup **forward chat pesanan** ke bot NotaWA. Bot menghasilkan **PDF nota bermerek toko** dan **mencatat piutang otomatis**. Tidak ada dashboard wajib. Tidak ada input katalog SKU.
+Penjual tetap membalas pembeli sendiri di WA. Setelah deal, penjual cukup **forward chat pesanan** ke bot DealNota. Bot menghasilkan **PDF nota bermerek toko** dan **mencatat piutang otomatis**. Tidak ada dashboard wajib. Tidak ada input katalog SKU.
 
-Pembeli tidak pernah diajak chat oleh bot. Satu-satunya lawan bicara NotaWA adalah penjual.
+Pembeli tidak pernah diajak chat oleh bot. Satu-satunya lawan bicara DealNota adalah penjual.
 
 Input pesanan bersifat universal: forward chat WA, tempel pesan WA/IG (timestamp WA dibuang otomatis), atau ketik manual. Router perintah deterministik memisahkan isi pesanan dari perintah pendek.
 
@@ -43,7 +43,7 @@ Posisi ini dibedakan dari alat flat-rate murah seperti PosAgen, dan dari tier en
 3. Bot merangkum **1 balasan konfirmasi**. Jika identitas kosong: `Pembeli: [belum diisi]` — penjual membalas `"[Nama], OK"`.
 4. Setelah `OK`, bot mengirim **PDF nota + ringkasan di caption** (1 pesan). Chat WA dikunci **2 balasan per order**.
 
-Invoice terbit hanya setelah penjual mengonfirmasi. Total rupiah dihitung sistem, bukan model. Sisa kuota NotaWA tidak dicetak di PDF; hanya di caption ke penjual.
+Invoice terbit hanya setelah penjual mengonfirmasi. Total rupiah dihitung sistem, bukan model. Sisa kuota DealNota tidak dicetak di PDF; hanya di caption ke penjual.
 
 ### Revisi dan aksi sekunder
 
