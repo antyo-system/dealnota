@@ -27,86 +27,89 @@ NotaWA memakai **WhatsApp Business Cloud API resmi** dalam percakapan **1-on-1**
 
 Pemain Indonesia yang sudah ada antara lain [PosAgen](https://posagen.com/), [Invobis](https://invobis.id/), dan [Caleo](https://caleo.id/). NotaWA mengambil irisan yang lebih sempit: **forward-only 1-on-1 WhatsApp, tanpa dashboard, fokus pada piutang B2B (piutang, DP/cicilan) dan rekap supplier harian**.
 
-## Core Order Flow (7 Strict States)
+## Core Order Flow (3-Axis Status)
 
-Alur pesanan maju satu arah, dengan cabang batal dari setiap status terbuka:
+Status pesanan dipisah menjadi tiga sumbu, plus `invoiced_at` agar DP sebelum invoice tetap bersih:
 
-`pending_check` -> `confirmed` -> `delivered` -> `invoiced` -> `partially_paid` -> `paid`
-
-`cancelled` adalah status terminal dari `pending_check`, `confirmed`, `delivered`, `invoiced`, atau `partially_paid`.
-
-1. **`pending_check`** — Pesanan preorder atau data belum lengkap. Bot menanyakan field yang kurang kepada penjual.
-2. **`confirmed`** — Penjual mengonfirmasi isi pesanan. Stok siap (`ready-stock`) langsung masuk status ini dan melewati `pending_check`.
-3. **`delivered`** — Barang sudah sampai, atau diambil sendiri (`self-pickup`). Foto bukti kirim bersifat opsional. Ongkir atau gabung rute dicatat manual oleh penjual.
-4. **`invoiced`** — Invoice PDF diterbitkan. Status piutang: `piutang`. Kredit invoice dipotong secara atomik saat invoice diterbitkan.
-5. **`partially_paid`** — Ada DP atau cicilan, sisa tagihan masih terbuka. Perintah `dp` / `bayar` mencatat pembayaran parsial.
-6. **`paid`** — Penjual menandai `lunas`, atau `paid_amount_idr` sudah sama dengan `total_idr`.
-7. **`cancelled`** — Penjual membatalkan pesanan dengan perintah `batal`.
+- **`order_status`:** `draft` | `awaiting_confirmation` | `confirmed` | `cancelled`
+- **`delivery_status`:** `pending` | `delivered`
+- **`payment_status`:** `unpaid` | `partial` | `paid`
+- **`invoiced_at`:** terisi saat PDF nota terbit. Kredit invoice dipotong secara atomik pada saat itu.
 
 Catatan operasional:
 
-- Foto pengiriman opsional; pesanan tetap bisa maju tanpa foto.
-- Ongkir dan join-route diisi manual, tidak dihitung otomatis oleh model.
-- Self-pickup tidak membutuhkan alamat kirim.
-- DP di muka boleh dicatat sebelum `invoiced`; status `partially_paid` / `paid` dipakai setelah invoice terbit.
-- Perintah penjual v1: `rekap besok`, `piutang`, `dp` / `bayar`, `lunas`, `batal`.
+- Input universal: forward chat WA, tempel pesan WA/IG (timestamp WA dibuang otomatis), atau ketik manual. Router perintah deterministik memisahkan input pesanan dari perintah pendek.
+- Foto pengiriman opsional. Ongkir dan join-route diisi manual. Self-pickup tidak membutuhkan alamat kirim.
+- DP di muka boleh dicatat sebelum invoice terbit (`payment_status = partial`, `invoiced_at` masih kosong).
+- Chat WA dikunci **2 balasan per order** (draf + PDF). Perintah `rekap besok`, `piutang`, `dp` / `bayar`, `lunas`, `batal`, `topup`, dan edit lanjutan memakai link web bertanda tangan (biaya Meta Rp 0).
 
 ## Tech Stack
 
-- **Next.js App Router** (TypeScript strict) di **Vercel**
-- **Supabase**: Postgres + Row Level Security + Storage
+- **Node.js** (TypeScript strict) + **Postgres**
 - **Meta WhatsApp Business Cloud API** (webhook bertanda tangan, idempoten)
-- **Vercel AI SDK** (`generateObject` + Zod) hanya untuk ekstraksi field pesanan
-- **`@react-pdf/renderer` atau `pdf-lib`** untuk PDF invoice di runtime serverless
-- **Midtrans / Xendit QRIS** pada Fase 2 untuk top-up kuota di dalam chat
+- Parser LLM hanya untuk ekstraksi JSON (`generateObject` + Zod)
+- PDF invoice in-house (`@react-pdf/renderer` atau `pdf-lib`), tanpa biaya platform pihak ketiga
+- **QRIS top-up otomatis aktif sejak klien berbayar eksternal pertama:** Midtrans (utama, daftar KTP perorangan) atau Duitku (cadangan). Registrasi Rp 0, biaya bulanan Rp 0, biaya transaksi QRIS ~0,7%.
 
 Batas yang tidak boleh dilanggar ada di [AGENTS.md](./AGENTS.md). Skema awal ada di [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql). Kontrak domain ada di [`src/domain/order-schema.ts`](./src/domain/order-schema.ts).
+
+## Modal, Hosting, dan Aturan Upgrade
+
+**Fase 0 — Pilot internal / dogfooding (0 klien berbayar eksternal): Rp 0 di muka dan Rp 0/bulan.** Stack lokal/gratis: Meta WA Cloud API Test Number (maks. 5 penerima), Supabase Free + skrip `pg_dump` manual mingguan, LLM tier simulator/dev hanya untuk uji internal non-komersial.
+
+**Fase 1 — Klien berbayar eksternal pertama: produksi komersial.**
+
+- Modal hari pertama ~**Rp 300.000–450.000**: domain `.com`/`.id` ~Rp 180rb–250rb/tahun, SIM bot khusus ~Rp 30rb–50rb, kredit awal LLM API berbayar $5 ≈ Rp 85rb. Registrasi Meta WA Cloud API dan Midtrans/Duitku Rp 0.
+- Hosting komersial: **1 VPS/PaaS** — Railway Hobby ($5 ≈ Rp 85rb/bulan, termasuk kredit pemakaian $5) menjalankan Node.js + Postgres + backup harian otomatis ke Cloudflare R2 (free tier). Cadangan lokal: Biznet Gio NEO Lite (~Rp 100rb–120rb/bulan) jika perlu QRIS/transfer bank lokal.
+- **Vercel Hobby (non-komersial) + Supabase Free (auto-pause 7 hari, tanpa backup otomatis) tidak dipakai untuk klien berbayar.**
+
+**Aturan upgrade Zero-Burn:** tetap Rp 0 selama pilot internal. Railway Hobby dinyalakan setelah top-up prabayar klien masuk **Rp 250rb–300rb** (buffer hosting 3 bulan dari omzet klien, tanpa bakar kas pribadi).
 
 ## Unit Economics (Meta Indonesia Pricing per Oct 1, 2026)
 
 Per 1 Oktober 2026, setiap nomor mendapat **1.000 pesan layanan gratis per bulan**. Setelah kuota itu, tarif Meta adalah **Rp 356,65 + PPN 11%** (~**Rp 396 per pesan**).
 
-Harga jual standar dikunci di **Rp 2.500 per transaksi/invoice**. Contoh paket: **Rp 100.000 = 40 nota**, **Rp 250.000 = 100 nota**. Kuota tidak hangus. Tenant baru mendapat **30 invoice onboarding gratis**.
+Harga jual standar dikunci di **Rp 2.500 per transaksi/invoice**. Contoh paket: **Rp 100.000 = 40 nota**, **Rp 250.000 = 100 nota**. Kuota tidak hangus.
+
+Kuota onboarding dipecah: **15 nota gratis saat daftar + 15 nota bonus setelah top-up berbayar pertama**, agar 1.000 pesan gratis Meta tidak habis oleh tester yang tidak bayar.
+
+HPP variabel worst-case di luar kuota gratis Meta: **~Rp 650–850/nota** (LLM berbayar ~Rp 30–50 + maks. 2 pesan Meta ~Rp 600–800; plus ~0,7% QRIS pada top-up). Margin kotor **~Rp 1.650–1.850/nota (~66%–74%)**. PDF 100% kode open-source in-house (**Rp 0/PDF**).
 
 Guardrail biaya balasan:
 
-- **Alur normal (2 balasan bot, COGS ~Rp 850, margin ~64%):** tidak ada balasan basa-basi (`"Oke, sebentar ya"`—cukup read receipt / centang biru gratis), balasan ke-1 langsung draf rekap lengkap, balasan ke-2 langsung kirim PDF invoice dengan ringkasan di caption-nya (1 pesan Meta, bukan 2).
-- **Hard cap di WA: maksimal 3 balasan bot per order** (draf awal + 1x revisi + kirim PDF, COGS ~Rp 1.270, tetap untung bersih ~Rp 1.200 / ~48%).
-- **Revisi lanjutan (>1x revisi):** bot tetap melayani dengan mengirim 1 link halaman edit cepat tanpa login (biaya Meta Rp 0), lalu klik *Terbitkan Nota* untuk menurunkan PDF ke WA.
-- **Tanya-tanya umum / CS NotaWA:** arahkan ke nomor WA CS biasa (Rp 0/pesan) atau link Panduan/FAQ.
+- **Chat WA dikunci 2 balasan per order:** balasan ke-1 draf rekap, balasan ke-2 PDF dengan ringkasan di caption. Tidak ada balasan basa-basi.
+- **Aksi sekunder** (`dp`, `lunas`, `piutang`, `rekap besok`, `topup`, edit) diarahkan ke link web bertanda tangan (biaya Meta Rp 0).
+- **Tanya-tanya umum / CS NotaWA:** nomor WA CS biasa (Rp 0/pesan) atau link Panduan/FAQ.
 
-## Multi-Bubble Forward (Debounce Buffer)
+Biaya tetap Fase 1: **~Rp 105.000/bulan** (Railway Rp 85rb + SIM aktif Rp 20rb). Titik impas **~64 nota berbayar/bulan** (~42/bulan selama masih di kuota gratis Meta).
 
-Beberapa bubble yang diteruskan penjual yang sama dalam **5–8 detik** disimpan di Postgres dan digabung menjadi 1 konteks sebelum memanggil parser AI. Penundaan memakai antrean serverless yang durable (Upstash QStash atau Vercel Workflow), bukan `setTimeout` di memori.
+## Input Universal, Debounce, dan Identitas Pembeli
 
-## Forward Buyer Identity & Multi-Buyer Safety
+Forward chat WA, tempel pesan WA/IG, dan ketikan manual masuk parser yang sama. Timestamp WA pada teks tempelan dibuang otomatis. Router perintah deterministik memisahkan perintah pendek dari isi pesanan.
 
-Pesan terusan WhatsApp Cloud API **tidak membawa nama atau nomor pengirim asli**. Payload hanya menandai `forwarded: true`. Identitas pembeli harus datang dari kebiasaan penjual, bukan dari metadata Meta.
+Beberapa bubble dari penjual yang sama dalam **5–8 detik** disimpan di Postgres dan digabung sebelum parser. Setelah Balasan #1, jendela revisi memakai debounce **10 detik**. Penundaan memakai antrean durable, bukan `setTimeout` di memori.
 
-Pola UX tanpa balasan ekstra:
+Pesan terusan WhatsApp Cloud API **tidak membawa nama atau nomor pengirim asli**. Payload hanya menandai `forwarded: true`.
 
-- **Kebiasaan utama:** penjual meneruskan bubble, lalu langsung mengetik 1 baris nama pembeli (contoh: `Bu Sari`) di jendela debounce yang sama, **atau** mengirim screenshot chat yang menampilkan nama kontak di bagian atas.
-- **Fallback tanpa balasan Meta tambahan:** jika nama pembeli belum ada, Balasan #1 tetap mengeluarkan draf item/total lengkap dengan `Pembeli: [belum diisi]` dan meminta `Balas "[Nama], OK" untuk langsung terbitkan nota`. Balasan #2 langsung mengirim PDF, tetap **2 balasan**.
-- **Cegah campur pembeli:** kunci/tutup debounce buffer segera setelah Balasan #1 terkirim. Jika parser mendeteksi lebih dari 1 pembeli atau alamat berbeda dalam 1 batch, tahan penerbitan PDF dan minta konfirmasi.
-- Pembeli berulang disimpan di `buyers` per tenant agar alamat dan telepon terisi otomatis pada pesanan berikutnya.
+- Penjual boleh mengetik 1 baris nama (contoh: `Bu Sari`) di jendela debounce, atau mengirim screenshot chat.
+- Jika nama kosong, Balasan #1 memakai `Pembeli: [belum diisi]` dan meminta `Balas "[Nama], OK"`. Balasan #2 mengirim PDF. Total tetap 2 balasan.
+- Prefix nama (`Bu`/`Ibu`/`Toko`/`Pak`) dinormalisasi. Jika harga khusus pembeli masih ditahan, PDF otomatis tidak terbit.
+- Buffer ditutup setelah Balasan #1. Lebih dari 1 pembeli atau alamat dalam 1 batch menahan PDF.
 
 ## Staged Scope
 
 ### v1
 
-1. Penjual meneruskan pesanan ke nomor NotaWA.
-2. Bot menindaklanjuti field yang kurang.
-3. Perintah `rekap besok` menghasilkan rekap supplier untuk keesokan hari.
-4. Penjual mengonfirmasi pesanan; sistem menerbitkan invoice PDF.
-5. Perintah `piutang`, `dp` / `bayar`, `lunas`, dan `batal` mencatat piutang, DP/cicilan, pelunasan, dan pembatalan.
-6. Kredit invoice dipotong secara atomik dan idempoten.
+1. Penjual mengirim pesanan lewat forward, tempel, atau ketik manual.
+2. Bot menindaklanjuti field yang kurang dalam 2 balasan WA.
+3. Penjual mengonfirmasi; sistem menerbitkan invoice PDF.
+4. `piutang`, `dp` / `bayar`, `lunas`, `batal`, `rekap besok`, dan `topup` memakai perintah atau link web bertanda tangan.
+5. Kredit invoice dipotong secara atomik dan idempoten.
+6. Top-up QRIS otomatis Midtrans/Duitku aktif sejak klien berbayar eksternal pertama.
 
 ### v2
 
-Dikerjakan setelah **3 klien berbayar**:
-
 - Kuota batch harian per supplier
 - Pengingat otomatis
-- Top-up QRIS di dalam chat
 - Retur
 - Kirim sebagian
