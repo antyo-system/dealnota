@@ -2,6 +2,8 @@
 
 NotaWA adalah bot admin WhatsApp resmi 1-on-1 untuk grosir dan supplier B2B di Indonesia. Penjual meneruskan pesanan ke nomor Cloud API resmi. Bot merapikan data yang kurang, membuat invoice PDF, dan mencatat piutang. Pembeli tetap memakai WhatsApp seperti biasa.
 
+Roadmap dan checklist fase: [docs/ROADMAP.md](./docs/ROADMAP.md).
+
 ## Vision
 
 Setiap grosir dan supplier B2B Indonesia bisa menagih, merekap, dan menagih ulang piutang dari WhatsApp yang sudah mereka pakai setiap hari. Administrasi pesanan selesai di satu percakapan resmi, dengan angka yang selalu dihitung oleh sistem.
