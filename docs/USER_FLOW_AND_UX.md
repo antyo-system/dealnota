@@ -33,6 +33,12 @@ flowchart TD
 - **Pencegahan order tercampur.** Buffer 5–8 detik otomatis ditutup begitu Balasan #1 terkirim. Jika parser mendeteksi >1 alamat atau pembeli berbeda dalam 1 tarikan, bot menahan PDF dan meminta konfirmasi singkat.
 - **Revisi berat = Rp 0 biaya Meta.** Maksimal 3 balasan bot per order. Di bawah Balasan #1 selalu ada link edit web ringan (tanpa login, *signed token*) untuk edit banyak item sekaligus.
 
+### Aturan Auto-Learn Harga (Nol Input SKU di Awal)
+Pembeli **tidak perlu isi template** dan penjual **tidak wajib input katalog SKU di awal**:
+- **Transaksi pertama (harga item belum dikenal):** penjual *forward* chat bebas pembeli (misal `"mba mawar 2 iket buat besok"`). Di Balasan #1 bot menulis `Mawar × 2 — Harga: [belum diisi]` dan memandu: `Balas misal: "Bu Sari, mawar 75rb, OK"`. Penjual balas 1 baris itu → Balasan #2 langsung kirim PDF nota **sekaligus menyimpan `Mawar = Rp 75.000`** ke `item_price_memory` toko tersebut.
+- **Transaksi ke-2 dan seterusnya:** saat penjual *forward* `"mawar 2 iket"`, bot otomatis mengisi `Rp 75.000` di Balasan #1. Penjual cukup balas `OK` (atau timpa jika harga berubah, misal `"mawar 80rb, OK"`, yang otomatis memperbarui memori harga).
+- **Opsi bonus (tidak wajib):** usaha dengan harga baku (misal cuci sepatu) boleh kirim **1 foto daftar harga** saat onboarding untuk mengisi memori harga awal.
+
 ---
 
 ## 2. Alur Piutang: DP, Cicilan, Lunas, dan Batal

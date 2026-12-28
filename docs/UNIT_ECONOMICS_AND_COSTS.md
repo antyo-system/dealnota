@@ -13,6 +13,13 @@ Harga jual: **Rp 2.500 / nota**. Tanpa biaya bulanan. Kuota tidak hangus.
 | Standar | Rp 100.000 | 40 nota |
 | Grosir | Rp 250.000 | 100 nota |
 
+### Aturan Nego, Paket Volume & Referral
+
+- Harga standar: **Rp 2.500/nota**.
+- Batas bawah (*hard floor*) borong/multi-toko prabayar: **Rp 2.000/nota** (contoh 500 nota = Rp 1.000.000, margin bersih tetap >Rp 730–1.150/nota).
+- Larangan paket *flat unlimited* bulanan (karena biaya Meta per pesan bersifat variabel per transaksi).
+- Referral: bonus **+20 nota** hanya cair setelah klien yang direferensikan menyelesaikan top-up berbayar pertama.
+
 ## 2. Rincian HPP Variabel per 1 Nota
 
 Hitungan di bawah berlaku **setelah** 1.000 pesan Service gratis Meta per bulan habis.

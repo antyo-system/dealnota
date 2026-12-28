@@ -76,6 +76,8 @@ Kuota tidak hangus. Tidak ada biaya bulanan.
 - Debounce multi-bubble 5–8 detik.
 - Batas 3 balasan WA per order.
 - QRIS top-up kuota.
+- **Auto-Learn Harga Pasif (Nol Setup SKU):** pembeli tetap chat bebas tanpa template; penjual tidak wajib input katalog SKU di awal. Harga terakhir per item tersimpan otomatis di `item_price_memory` setelah transaksi pertama (opsional: kirim 1 foto daftar harga saat onboarding untuk usaha dengan pricelist baku).
+- **Aturan Diskon Volume & Anti-Unlimited:** harga standar Rp 2.500/nota; batas bawah (*hard floor*) Rp 2.000/nota hanya untuk paket borong prabayar multi-toko/volume besar (misal 500 nota = Rp 1.000.000); dilarang menjual paket langganan *flat unlimited* (menghindari margin bocor karena biaya pesan Meta per transaksi); kompensasi referral diberikan berupa bonus +20 nota hanya setelah toko rujukan benar-benar melakukan top-up berbayar.
 
 **Ditunda ke v2**
 

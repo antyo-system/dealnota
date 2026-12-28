@@ -53,6 +53,7 @@ Alur top-up terpisah dari alur nota. Status pembayaran hanya berasal dari Paymen
 | `order_payments` | Ledger cicilan/DP. RPC atomik `record_order_payment()`. `paid_amount_idr` tidak boleh melebihi `total_idr`. |
 | `credit_ledger` | Mutasi saldo kuota. Top-up memakai `payment_id` unik. Potong 1 kredit saat invoice terbit lewat `deduct_invoice_credit`. |
 | `incoming_message_buffer` | Buffer multi-bubble per tenant. Dikunci setelah Reply #1 agar batch berikutnya tidak tercampur. |
+| `item_price_memory` | `id`, `tenant_id`, `buyer_id` (nullable, untuk harga khusus pelanggan tertentu), `normalized_item_name`, `last_unit_price_idr` (integer), `unit_label` (nullable), `updated_at`. Unique constraint per `(tenant_id, COALESCE(buyer_id, '00000000-0000-0000-0000-000000000000'), normalized_item_name)` agar lookup harga terakhir cepat dan deterministik. |
 
 Status pesanan maju satu arah:
 
@@ -61,6 +62,15 @@ Status pesanan maju satu arah:
 `cancelled` adalah status terminal dari status terbuka. Ready-stock mulai di `confirmed` dan melewati `pending_check`.
 
 Pesan terusan Cloud API tidak membawa nama atau nomor pembeli asli. Identitas datang dari ketikan penjual, screenshot, atau fallback `Pembeli: [belum diisi]`.
+
+### Kontrak LLM Parser (Strict JSON-Only)
+
+- LLM (via API seperti Gemini Flash / OpenAI mini) **hanya** bertugas mengubah teks chat bebas atau foto pricelist menjadi JSON terstruktur (`buyer_name`, `items[{name, qty, unit, unit_price_idr|null}]`, `notes`).
+- Semua perhitungan uang (`qty * unit_price_idr`, subtotal, total, DP, sisa tagihan) **wajib dihitung secara deterministik di kode TypeScript menggunakan integer Rupiah**, bukan oleh LLM.
+
+### Acceptance Test Wajib (Saat Build MVP)
+
+- Forward `"mba mawar 2 iket buat besok"` (tanpa harga) → Balasan #1 minta harga + nama → penjual balas `"Bu Sari, mawar 75rb, OK"` → PDF keluar + tersimpan di `item_price_memory` → transaksi ke-2 `"mawar 2 iket"` otomatis terisi `Rp 75.000` dan hitung `Rp 150.000`.
 
 ## 4. Aturan Keamanan & Anti-Bug Kritis
 
