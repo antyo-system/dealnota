@@ -5,6 +5,7 @@ Dokumen ini adalah panduan lapangan untuk founder sebagai sales pertama NotaWA. 
 ## 1. Profil Klien Ideal (dan Siapa yang Dihindari)
 
 ### Wajib diincar (cocok dengan Rp 2.500 per nota)
+- Sweet spot: merchant B2B/PO Indonesia dengan **30–200 nota/bulan**. Posisi ini dibedakan dari alat flat-rate murah seperti PosAgen, dan dari tier enterprise seperti Canggih AI (Rp 499rb–1,5 jt/bulan).
 - Nilai per nota rata-rata Rp 200.000 sampai jutaan (biaya Rp 2.500 di bawah 1,25% nilai transaksi).
 - Pesanan masuk lewat chat WhatsApp personal (sering ada negosiasi, revisi, atau konsultasi).
 - Ada sistem PO, DP, cicilan, atau pembayaran tempo (sering lupa menagih piutang).
@@ -18,9 +19,9 @@ Dokumen ini adalah panduan lapangan untuk founder sebagai sales pertama NotaWA. 
 ## 2. Tahap 0 ke 1 (Minggu 1 sampai 2: Uji Lapangan)
 
 1. **Pilot internal (2 minggu):** Pakai di bisnis keluarga atau rekanan terdekat yang punya alur PO dan tempo nyata untuk menemukan bug parser, format PDF, dan alur DP atau cicilan.
-2. **Jalur hangat (3 sampai 5 tester):** Tawarkan ke pemilik usaha di lingkaran dekat (teman bisnis jasa konsultatif, pemilik usaha PO di komunitas atau gereja) dengan **30 nota gratis**.
-3. **Biaya Meta fase awal:** Nomor bot resmi Meta mendapat **1.000 pesan service gratis per bulan**. Dengan 2 sampai 3 balasan per nota, kuota ini cukup untuk sekitar 300 sampai 500 nota uji coba per bulan tanpa biaya Meta.
-4. **Target keluar fase 0 ke 1:** Minimal 3 pemilik usaha di luar keluarga membayar paket pertama (Rp 50.000 untuk 20 nota atau Rp 100.000 untuk 40 nota). Jika 0 dari 10 tester mau bayar setelah 30 nota gratis habis, perbaiki produk sebelum lanjut mencari klien baru.
+2. **Jalur hangat (3 sampai 5 tester):** Tawarkan ke pemilik usaha di lingkaran dekat (teman bisnis jasa konsultatif, pemilik usaha PO di komunitas atau gereja) dengan **15 nota gratis**, plus **15 nota bonus** setelah top-up berbayar pertama.
+3. **Biaya Meta fase awal:** Nomor bot resmi Meta mendapat **1.000 pesan service gratis per bulan**. Dengan chat WA dikunci 2 balasan per nota, kuota ini cukup untuk sekitar 500 nota uji coba per bulan tanpa biaya Meta.
+4. **Target keluar fase 0 ke 1:** Minimal 3 pemilik usaha di luar keluarga membayar paket pertama (Rp 50.000 untuk 20 nota atau Rp 100.000 untuk 40 nota). Jika 0 dari 10 tester mau bayar setelah 15 nota gratis habis, perbaiki produk sebelum lanjut mencari klien baru.
 
 ## 3. Tahap 1 ke 10 (Minggu 3 sampai 8: Demo 60 Detik di Lapangan)
 
@@ -34,10 +35,10 @@ Jangan berjualan dengan istilah "AI", "SaaS", atau "otomatisasi". Jual hasil lan
 - **Demo 60 detik langsung di HP mereka:**
   > "Boleh coba forward 1 contoh chat pesanan ke nomor ini sekarang? Dalam 10 detik notanya langsung keluar di HP Bapak/Ibu."
 - **Penawaran tanpa risiko:**
-  > "Pakai dulu gratis 30 nota buat transaksi minggu ini. Tidak ada biaya bulanan. Minggu depan saya mampir atau chat lagi untuk tanya enak atau tidaknya."
+  > "Pakai dulu gratis 15 nota buat transaksi minggu ini. Tidak ada biaya bulanan. Minggu depan saya mampir atau chat lagi untuk tanya enak atau tidaknya."
 
 ### Skrip outreach WhatsApp (untuk kenalan atau referensi)
-> "Halo Kak [Nama], aku Antonius. Kemarin kepikiran bisnis [nama usaha] yang orderannya ramai di WA. Aku lagi bikin alat WA ringan bernama NotaWA: chat order yang sudah deal tinggal di-forward, langsung jadi nota PDF pakai nama toko dan otomatis mencatat siapa yang masih DP atau tempo. Tanpa aplikasi tambahan dan tanpa input stok. Mau coba gratis 30 nota dulu? Kalau cocok baru beli kuota Rp 50.000 untuk 20 nota."
+> "Halo Kak [Nama], aku Antonius. Kemarin kepikiran bisnis [nama usaha] yang orderannya ramai di WA. Aku lagi bikin alat WA ringan bernama NotaWA: chat order yang sudah deal tinggal di-forward, langsung jadi nota PDF pakai nama toko dan otomatis mencatat siapa yang masih DP atau tempo. Tanpa aplikasi tambahan dan tanpa input stok. Mau coba gratis 15 nota dulu? Kalau cocok baru beli kuota Rp 50.000 untuk 20 nota."
 
 ### Jawaban untuk 4 keberatan paling sering muncul
 1. **"Saya takut AI membalas pelanggan saya aneh-aneh."**
