@@ -1,4 +1,4 @@
-# NotaWA — Roadmap
+# DealNota — Roadmap
 
 Checklist fase untuk founder. Angka biaya dan scope mengikuti [README.md](../README.md), [PRD](./PRD.md), [arsitektur](./ARCHITECTURE.md), dan [unit economics](./UNIT_ECONOMICS_AND_COSTS.md).
 
@@ -30,7 +30,7 @@ Syarat keluar fase: alur pesanan nyata 1–2 minggu di Kembang Seladang, PDF ter
 Produksi komersial. Modal hari pertama ~Rp 300.000–450.000. Railway Hobby dinyalakan setelah top-up prabayar klien masuk Rp 250rb–300rb (aturan Zero-Burn). Harga jual Rp 2.500/invoice.
 
 - [ ] Deploy Node.js + Postgres to Railway Hobby (~Rp 85k/mo) with automated daily `pg_dump` backup to Cloudflare R2
-- [ ] Register custom domain (`.com`/`.id`) for B2B link trust & webhook endpoint
+- [ ] Register custom domain (`dealnota.com` / `dealnota.id`) for B2B link trust & webhook endpoint
 - [ ] Connect paid LLM API key ($5 initial credit) & dedicated WhatsApp Business number
 - [ ] Complete Midtrans (or Duitku fallback) KYC and enable automated QRIS credit top-up (`/topup`)
 - [ ] Onboard first 3–10 paying B2B/PO merchants (Rp 2.500/invoice)

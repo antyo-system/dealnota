@@ -1,4 +1,4 @@
-# NotaWA — Arsitektur
+# DealNota — Arsitektur
 
 Ringkasan teknis v1: alur pesan, model data, hosting, dan aturan yang menjaga biaya serta isolasi toko.
 
@@ -15,7 +15,7 @@ Batas tambahan yang selalu berlaku:
 - Bot hanya berbicara dengan penjual, tidak pernah dengan pembeli.
 - LLM hanya mengekstrak JSON. TypeScript menghitung total IDR sebagai integer.
 - Invoice terbit hanya setelah penjual mengonfirmasi.
-- NotaWA tidak menahan dana pembeli merchant.
+- DealNota tidak menahan dana pembeli merchant.
 
 ## 2. Diagram Alur Sistem
 
@@ -76,7 +76,7 @@ Pesan terusan Cloud API tidak membawa nama atau nomor pembeli asli. Identitas da
 
 ### Kontrak PDF
 
-PDF in-house, Rp 0 biaya platform. Wajib: header toko, badge status, kode pendek + `Rev-N`, pembeli dan jadwal kirim, tabel item bersatuan, riwayat DP + `Sisa Tagihan`, rekening/QRIS statis toko. Sisa kuota NotaWA tidak dicetak di PDF.
+PDF in-house, Rp 0 biaya platform. Wajib: header toko, badge status, kode pendek + `Rev-N`, pembeli dan jadwal kirim, tabel item bersatuan, riwayat DP + `Sisa Tagihan`, rekening/QRIS statis toko. Sisa kuota DealNota tidak dicetak di PDF.
 
 ### Acceptance Test Wajib (Saat Build MVP)
 

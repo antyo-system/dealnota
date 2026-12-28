@@ -1,4 +1,4 @@
--- NotaWA initial schema: multi-tenant orders, buyers, invoice credits, payments, webhook idempotency, and incoming message debounce buffer.
+-- DealNota initial schema: multi-tenant orders, buyers, invoice credits, payments, webhook idempotency, and incoming message debounce buffer.
 -- Apply with the Supabase SQL editor or `supabase db push` / migration runner.
 
 create extension if not exists pgcrypto;

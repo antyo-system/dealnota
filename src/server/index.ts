@@ -17,5 +17,5 @@ const server = createServer((req, res) => {
 });
 
 server.listen(config.port, () => {
-  process.stdout.write(`NotaWA Phase 0 listening on ${config.port}\n`);
+  process.stdout.write(`DealNota Phase 0 listening on ${config.port}\n`);
 });

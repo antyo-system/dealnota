@@ -22,7 +22,7 @@ describe("MVP acceptance flow", () => {
       clock,
       priceMemory,
       credits,
-      webEditUrl: "https://notawa.app/edit/order-1",
+      webEditUrl: "https://dealnota.com/edit/order-1",
     });
 
     engine.receiveForwarded("mba mawar 2 iket buat besok");
@@ -73,7 +73,7 @@ describe("MVP acceptance flow", () => {
     const engine = createNotaEngine({
       tenantId: "tenant-a",
       clock,
-      webEditUrl: "https://notawa.app/edit/order-9",
+      webEditUrl: "https://dealnota.com/edit/order-9",
     });
 
     engine.receiveForwarded("mba mawar 2 iket buat besok");
@@ -83,7 +83,7 @@ describe("MVP acceptance flow", () => {
     await engine.sellerMessage("masih kurang");
     const blocked = await engine.sellerMessage("coba lagi");
     expect(blocked.kind).toBe("blocked");
-    expect(blocked.text).toContain("https://notawa.app/edit/order-9");
+    expect(blocked.text).toContain("https://dealnota.com/edit/order-9");
     expect(engine.getReplyCount()).toBe(3);
   });
 

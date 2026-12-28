@@ -39,7 +39,7 @@ function sign(payloadPart: string, secret: string): string {
 }
 
 export function hashToken(token: string): string {
-  return createHmac("sha256", "notawa-token-hash").update(token).digest("hex");
+  return createHmac("sha256", "dealnota-token-hash").update(token).digest("hex");
 }
 
 export function createSignedToken(

@@ -1,4 +1,4 @@
-# NotaWA — Unit Economics & Biaya
+# DealNota — Unit Economics & Biaya
 
 Angka di dokumen ini adalah HPP dan biaya operasional untuk founder. Semua rupiah adalah estimasi setelah tarif Meta Indonesia efektif Oktober 2026.
 

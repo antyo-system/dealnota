@@ -49,7 +49,7 @@ describe("HTTP server", () => {
 
       const simulator = await fetch(`${baseUrl}/simulator`);
       expect(simulator.status).toBe(200);
-      expect(await simulator.text()).toContain("NotaWA Simulator");
+      expect(await simulator.text()).toContain("DealNota Simulator");
 
       const challenge = await fetch(
         `${baseUrl}/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=phase0-verify&hub.challenge=abc123`,

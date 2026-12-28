@@ -1,6 +1,6 @@
-# NotaWA
+# DealNota
 
-NotaWA adalah bot admin WhatsApp resmi 1-on-1 untuk grosir dan supplier B2B di Indonesia. Penjual meneruskan pesanan ke nomor Cloud API resmi. Bot merapikan data yang kurang, membuat invoice PDF, dan mencatat piutang. Pembeli tetap memakai WhatsApp seperti biasa.
+DealNota adalah bot admin WhatsApp resmi 1-on-1 untuk grosir dan supplier B2B di Indonesia. Penjual meneruskan pesanan ke nomor Cloud API resmi. Bot merapikan data yang kurang, membuat invoice PDF, dan mencatat piutang. Pembeli tetap memakai WhatsApp seperti biasa.
 
 Roadmap dan checklist fase: [docs/ROADMAP.md](./docs/ROADMAP.md).
 
@@ -16,18 +16,18 @@ Alat yang memaksa pembeli pindah aplikasi jarang dipakai. Bot tidak resmi (Whats
 
 ## The Solution
 
-NotaWA memakai **WhatsApp Business Cloud API resmi** dalam percakapan **1-on-1** dengan penjual.
+DealNota memakai **WhatsApp Business Cloud API resmi** dalam percakapan **1-on-1** dengan penjual.
 
-- **Zero-input di sisi pembeli.** Pembeli tetap chat ke penjual seperti biasa. Penjual yang meneruskan pesanan ke NotaWA.
+- **Zero-input di sisi pembeli.** Pembeli tetap chat ke penjual seperti biasa. Penjual yang meneruskan pesanan ke DealNota.
 - **Berlaku untuk WA Biasa dan WA Business.** Pembeli tidak perlu mengganti jenis akun.
 - **Human-in-the-loop.** Bot menanyakan field yang kurang. Penjual yang mengonfirmasi sebelum invoice terbit.
 - **Hitungan deterministik.** Model bahasa hanya mengekstrak JSON. Total rupiah dihitung TypeScript sebagai bilangan bulat.
-- **Rekening langsung ke penjual.** Pembayaran masuk ke rekening penjual. NotaWA tidak menahan dana.
+- **Rekening langsung ke penjual.** Pembayaran masuk ke rekening penjual. DealNota tidak menahan dana.
 - **Kuota invoice prabayar yang tidak hangus.** Kredit invoice dibeli di muka dan tetap berlaku sampai terpakai.
 
 ## Competitive Positioning
 
-Pemain Indonesia yang sudah ada antara lain [PosAgen](https://posagen.com/), [Invobis](https://invobis.id/), dan [Caleo](https://caleo.id/). NotaWA mengambil irisan yang lebih sempit: **forward-only 1-on-1 WhatsApp, tanpa dashboard, fokus pada piutang B2B (piutang, DP/cicilan) dan rekap supplier harian**.
+Pemain Indonesia yang sudah ada antara lain [PosAgen](https://posagen.com/), [Invobis](https://invobis.id/), dan [Caleo](https://caleo.id/). DealNota mengambil irisan yang lebih sempit: **forward-only 1-on-1 WhatsApp, tanpa dashboard, fokus pada piutang B2B (piutang, DP/cicilan) dan rekap supplier harian**.
 
 ## Core Order Flow (3-Axis Status)
 
@@ -81,7 +81,7 @@ Guardrail biaya balasan:
 
 - **Chat WA dikunci 2 balasan per order:** balasan ke-1 draf rekap, balasan ke-2 PDF dengan ringkasan di caption. Tidak ada balasan basa-basi.
 - **Aksi sekunder** (`dp`, `lunas`, `piutang`, `rekap besok`, `topup`, edit) diarahkan ke link web bertanda tangan (biaya Meta Rp 0).
-- **Tanya-tanya umum / CS NotaWA:** nomor WA CS biasa (Rp 0/pesan) atau link Panduan/FAQ.
+- **Tanya-tanya umum / CS DealNota:** nomor WA CS biasa (Rp 0/pesan) atau link Panduan/FAQ.
 
 Biaya tetap Fase 1: **~Rp 105.000/bulan** (Railway Rp 85rb + SIM aktif Rp 20rb). Titik impas **~64 nota berbayar/bulan** (~42/bulan selama masih di kuota gratis Meta).
 

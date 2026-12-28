@@ -1,6 +1,6 @@
-# NotaWA — User Flow & UX Spec (v1)
+# DealNota — User Flow & UX Spec (v1)
 
-Dokumen ini mengunci alur penggunaan (*user flow*) dan standar tampilan NotaWA agar konsisten saat coding, testing lapangan, maupun onboarding co-founder.
+Dokumen ini mengunci alur penggunaan (*user flow*) dan standar tampilan DealNota agar konsisten saat coding, testing lapangan, maupun onboarding co-founder.
 
 Prinsip utama: **tanpa dashboard wajib, penjual tetap pegang penuh chat ke pembeli, bot bekerja diam-diam di belakang layar dengan chat WA dikunci 2 balasan per order (draf + PDF).**
 
@@ -12,7 +12,7 @@ Input universal: forward chat WA, tempel pesan WA/IG (timestamp WA dibuang otoma
 
 ```mermaid
 flowchart TD
-    A[Penjual terima order dari pembeli] --> B[Forward, tempel, atau ketik pesanan ke NotaWA]
+    A[Penjual terima order dari pembeli] --> B[Forward, tempel, atau ketik pesanan ke DealNota]
     B --> C{Ketik nama pembeli\ndalam 6 detik?}
     C -- Ya / Screenshot ada header --> D[Debounce buffer 5-8 detik\nRead receipt biru langsung aktif]
     C -- Lupa ketik nama --> D
@@ -81,7 +81,7 @@ flowchart LR
 
 ## 4. Standar Visual PDF Nota (Wajib Terbaca < 3 Detik di Layar HP)
 
-Karena NotaWA tidak memaksa dashboard, **PDF nota dan pesan rekap WA adalah wajah produk.** PDF mobile-first wajib memuat:
+Karena DealNota tidak memaksa dashboard, **PDF nota dan pesan rekap WA adalah wajah produk.** PDF mobile-first wajib memuat:
 
 1. **Header toko:** nama toko, nomor WA toko.
 2. **Badge status:** `BELUM BAYAR` / `CICILAN` / `LUNAS` / watermark diagonal `DIBATALKAN`.
@@ -89,9 +89,9 @@ Karena NotaWA tidak memaksa dashboard, **PDF nota dan pesan rekap WA adalah waja
 4. **Pembeli dan jadwal kirim.**
 5. **Tabel item** dengan satuan eksplisit; angka rata kanan.
 6. **Riwayat DP/pembayaran** + **`Sisa Tagihan`** yang menonjol.
-7. **Rekening toko dan/atau gambar QRIS statis toko.** NotaWA tidak pernah menahan dana pembeli merchant.
+7. **Rekening toko dan/atau gambar QRIS statis toko.** DealNota tidak pernah menahan dana pembeli merchant.
 
-Jangan cetak sisa kuota NotaWA di dalam PDF. Sisa kuota hanya di caption ke penjual.
+Jangan cetak sisa kuota DealNota di dalam PDF. Sisa kuota hanya di caption ke penjual.
 
 ---
 
