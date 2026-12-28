@@ -56,13 +56,18 @@ Batas yang tidak boleh dilanggar ada di [AGENTS.md](./AGENTS.md). Skema awal ada
 
 Per 1 Oktober 2026, setiap nomor mendapat **1.000 pesan layanan gratis per bulan**. Setelah kuota itu, tarif Meta adalah **Rp 356,65 + PPN 11%** (~**Rp 396 per pesan**).
 
-Agar biaya tetap terkendali:
+Harga jual standar dikunci di **Rp 2.500 per transaksi/invoice**. Contoh paket: **Rp 100.000 = 40 nota**, **Rp 250.000 = 100 nota**. Kuota tidak hangus. Tenant baru mendapat **30 invoice onboarding gratis**.
 
-- Bot dibatasi **maksimal 2 balasan per invoice**
-- Perkiraan COGS ~**Rp 850 per invoice**, termasuk pemakaian LLM
-- Kuota prabayar dijual **Rp 2.000–2.500 per invoice**
-- Margin bersih target **55–65%**
-- Tenant baru mendapat **30 invoice onboarding gratis**
+Guardrail biaya balasan:
+
+- **Alur normal (2 balasan bot, COGS ~Rp 850, margin ~64%):** tidak ada balasan basa-basi (`"Oke, sebentar ya"`—cukup read receipt / centang biru gratis), balasan ke-1 langsung draf rekap lengkap, balasan ke-2 langsung kirim PDF invoice dengan ringkasan di caption-nya (1 pesan Meta, bukan 2).
+- **Hard cap di WA: maksimal 3 balasan bot per order** (draf awal + 1x revisi + kirim PDF, COGS ~Rp 1.270, tetap untung bersih ~Rp 1.200 / ~48%).
+- **Revisi lanjutan (>1x revisi):** bot tetap melayani dengan mengirim 1 link halaman edit cepat tanpa login (biaya Meta Rp 0), lalu klik *Terbitkan Nota* untuk menurunkan PDF ke WA.
+- **Tanya-tanya umum / CS NotaWA:** arahkan ke nomor WA CS biasa (Rp 0/pesan) atau link Panduan/FAQ.
+
+## Multi-Bubble Forward (Debounce Buffer)
+
+Beberapa bubble yang diteruskan penjual yang sama dalam **5–8 detik** disimpan di Postgres dan digabung menjadi 1 konteks sebelum memanggil parser AI. Penundaan memakai antrean serverless yang durable (Upstash QStash atau Vercel Workflow), bukan `setTimeout` di memori.
 
 ## Staged Scope
 

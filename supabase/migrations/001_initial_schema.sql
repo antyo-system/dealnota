@@ -1,4 +1,4 @@
--- NotaWA initial schema: multi-tenant orders, invoice credits, and webhook idempotency.
+-- NotaWA initial schema: multi-tenant orders, invoice credits, webhook idempotency, and incoming message debounce buffer.
 -- Apply with the Supabase SQL editor or `supabase db push` / migration runner.
 
 create extension if not exists pgcrypto;
@@ -56,7 +56,7 @@ create table public.orders (
   constraint orders_shipping_idr_non_negative check (shipping_idr >= 0),
   constraint orders_total_idr_non_negative check (total_idr >= 0),
   constraint orders_total_matches_parts check (total_idr = subtotal_idr + shipping_idr),
-  constraint orders_bot_reply_count_capped check (bot_reply_count >= 0 and bot_reply_count <= 2),
+  constraint orders_bot_reply_count_capped check (bot_reply_count >= 0 and bot_reply_count <= 3),
   constraint orders_self_pickup_address check (
     is_self_pickup or shipping_address is null or char_length(trim(shipping_address)) > 0
   )
@@ -106,6 +106,17 @@ create table public.webhook_events (
   constraint webhook_events_meta_message_id_present check (char_length(trim(meta_message_id)) > 0)
 );
 
+create table public.incoming_message_buffer (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants (id) on delete cascade,
+  meta_message_id text not null unique,
+  message_type text not null,
+  body_text text,
+  media_url text,
+  received_at timestamptz not null default now(),
+  flushed_at timestamptz
+);
+
 create index tenants_owner_user_id_idx on public.tenants (owner_user_id);
 create index orders_tenant_id_idx on public.orders (tenant_id);
 create index orders_tenant_status_created_idx on public.orders (tenant_id, status, created_at desc);
@@ -121,6 +132,10 @@ create unique index credit_ledger_one_invoice_deduction_per_order_idx
 create index webhook_events_tenant_id_idx on public.webhook_events (tenant_id);
 create index webhook_events_unprocessed_idx on public.webhook_events (created_at)
   where processed_at is null;
+create index incoming_message_buffer_tenant_id_idx on public.incoming_message_buffer (tenant_id);
+create index incoming_message_buffer_unflushed_idx
+  on public.incoming_message_buffer (tenant_id, received_at asc)
+  where flushed_at is null;
 
 create or replace function public.set_updated_at()
 returns trigger
@@ -346,12 +361,14 @@ alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 alter table public.credit_ledger enable row level security;
 alter table public.webhook_events enable row level security;
+alter table public.incoming_message_buffer enable row level security;
 
 alter table public.tenants force row level security;
 alter table public.orders force row level security;
 alter table public.order_items force row level security;
 alter table public.credit_ledger force row level security;
 alter table public.webhook_events force row level security;
+alter table public.incoming_message_buffer force row level security;
 
 create policy tenants_owner_select
   on public.tenants
@@ -476,11 +493,24 @@ create policy webhook_events_owner_select
     )
   );
 
+create policy incoming_message_buffer_owner_select
+  on public.incoming_message_buffer
+  for select
+  to authenticated
+  using (
+    tenant_id in (
+      select t.id
+      from public.tenants t
+      where t.owner_user_id = (select auth.uid())
+    )
+  );
+
 revoke all on table public.tenants from public, anon, authenticated;
 revoke all on table public.orders from public, anon, authenticated;
 revoke all on table public.order_items from public, anon, authenticated;
 revoke all on table public.credit_ledger from public, anon, authenticated;
 revoke all on table public.webhook_events from public, anon, authenticated;
+revoke all on table public.incoming_message_buffer from public, anon, authenticated;
 
 grant select on table public.tenants to authenticated;
 grant update (
@@ -493,12 +523,14 @@ grant select, insert, update on table public.orders to authenticated;
 grant select, insert, update on table public.order_items to authenticated;
 grant select on table public.credit_ledger to authenticated;
 grant select on table public.webhook_events to authenticated;
+grant select on table public.incoming_message_buffer to authenticated;
 
 grant select, insert, update, delete on table public.tenants to service_role;
 grant select, insert, update, delete on table public.orders to service_role;
 grant select, insert, update, delete on table public.order_items to service_role;
 grant select, insert, update, delete on table public.credit_ledger to service_role;
 grant select, insert, update, delete on table public.webhook_events to service_role;
+grant select, insert, update, delete on table public.incoming_message_buffer to service_role;
 
 grant usage on type public.order_status to authenticated, service_role;
 grant usage on type public.credit_entry_type to authenticated, service_role;
