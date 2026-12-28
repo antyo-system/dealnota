@@ -1,5 +1,10 @@
 import type { PriceMemoryRecord } from "../domain/price-memory";
-import type { AppStore, StoredOrder, TenantRecord } from "./store";
+import type {
+  AppStore,
+  ItemPriceMemoryRecord,
+  StoredOrder,
+  TenantRecord,
+} from "./store";
 
 function priceKey(
   tenantId: string,
@@ -10,12 +15,22 @@ function priceKey(
   return `${tenantId}::${buyerId ?? "none"}::${name}::${unit}`;
 }
 
+function itemPriceKey(tenantId: string, normalizedItemName: string): string {
+  return `${tenantId}::${normalizedItemName}`;
+}
+
+function dailyKey(tenantId: string, dayKey: string): string {
+  return `${tenantId}::${dayKey}`;
+}
+
 export function createInMemoryStore(
   seedTenants: TenantRecord[] = [],
 ): AppStore {
   const tenants = new Map<string, TenantRecord>();
   const orders = new Map<string, StoredOrder>();
   const prices = new Map<string, PriceMemoryRecord>();
+  const itemPrices = new Map<string, ItemPriceMemoryRecord>();
+  const dailyOutbound = new Map<string, number>();
 
   for (const tenant of seedTenants) {
     tenants.set(tenant.id, tenant);
@@ -79,6 +94,25 @@ export function createInMemoryStore(
           priceKey(tenantId, buyerId, normalizedItemName, normalizedUnit),
         ) ?? null
       );
+    },
+    async rememberItemPrice(record) {
+      if (!Number.isInteger(record.lastUnitPrice) || record.lastUnitPrice <= 0) {
+        throw new Error("lastUnitPrice must be a positive integer");
+      }
+      itemPrices.set(itemPriceKey(record.tenantId, record.normalizedItemName), {
+        ...record,
+      });
+    },
+    async lookupItemPrice(tenantId, normalizedItemName) {
+      return itemPrices.get(itemPriceKey(tenantId, normalizedItemName)) ?? null;
+    },
+    async getDailyOutboundCount(tenantId, dayKey) {
+      return dailyOutbound.get(dailyKey(tenantId, dayKey)) ?? 0;
+    },
+    async incrementDailyOutboundCount(tenantId, dayKey) {
+      const next = (dailyOutbound.get(dailyKey(tenantId, dayKey)) ?? 0) + 1;
+      dailyOutbound.set(dailyKey(tenantId, dayKey), next);
+      return next;
     },
   };
 }

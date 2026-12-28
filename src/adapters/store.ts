@@ -28,6 +28,13 @@ export type StoredOrder = LifecycleOrder & {
   }>;
 };
 
+export type ItemPriceMemoryRecord = {
+  tenantId: string;
+  normalizedItemName: string;
+  lastUnitPrice: number;
+  updatedAt: number;
+};
+
 export type AppStore = {
   getTenantById(tenantId: string): Promise<TenantRecord | null>;
   getTenantByPhone(phone: string): Promise<TenantRecord | null>;
@@ -43,4 +50,11 @@ export type AppStore = {
     normalizedItemName: string,
     normalizedUnit: string,
   ): Promise<PriceMemoryRecord | null>;
+  rememberItemPrice(record: ItemPriceMemoryRecord): Promise<void>;
+  lookupItemPrice(
+    tenantId: string,
+    normalizedItemName: string,
+  ): Promise<ItemPriceMemoryRecord | null>;
+  getDailyOutboundCount(tenantId: string, dayKey: string): Promise<number>;
+  incrementDailyOutboundCount(tenantId: string, dayKey: string): Promise<number>;
 };

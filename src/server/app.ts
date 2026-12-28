@@ -2,7 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createInMemoryStore } from "../adapters/in-memory-store";
 import { heuristicParser } from "../adapters/heuristic-parser";
-import { createMetaWhatsAppClient } from "../adapters/meta-whatsapp-client";
+import {
+  createMetaWhatsAppClient,
+  type MetaWhatsAppClient,
+} from "../adapters/meta-whatsapp-client";
 import { createOpenAICompatibleLlmParser } from "../adapters/openai-compatible-llm-parser";
 import type { AppStore } from "../adapters/store";
 import {
@@ -11,8 +14,14 @@ import {
   parseQrisWebhook,
   type CreditLedger,
 } from "../domain/credit-ledger";
+import { createOutboundGuard } from "../domain/outbound-guard";
 import { computeRemainingIdr } from "../domain/order-schema";
-import { createNotaEngine, type Clock, type NotaEngine } from "../domain/nota-engine";
+import {
+  createNotaEngine,
+  type Clock,
+  type EngineReply,
+  type NotaEngine,
+} from "../domain/nota-engine";
 import type { PdfInvoiceData } from "../domain/pdf-invoice-data";
 import {
   createMemorySignedLinkStore,
@@ -22,6 +31,11 @@ import {
 import { renderInvoicePdf } from "../pdf/invoice-pdf";
 import type { AppConfig } from "./config";
 import { SIMULATOR_PAGE } from "./simulator-page";
+import {
+  isMediaMessageType,
+  MEDIA_FALLBACK_TEXT,
+  parseWhatsAppWebhookMessages,
+} from "./whatsapp-payload";
 
 export type AppRuntime = {
   config: AppConfig;
@@ -30,6 +44,8 @@ export type AppRuntime = {
   clock: Clock;
   engine: NotaEngine;
   pdfs: Map<string, Buffer>;
+  whatsapp: MetaWhatsAppClient;
+  seenWhatsAppMessageIds: Set<string>;
 };
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -67,11 +83,16 @@ function verifyQrisSecret(header: string | undefined, secret: string): boolean {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
+function digitsOnly(phone: string): string {
+  return phone.replace(/[^\d]/g, "");
+}
+
 export function createRuntime(input: {
   config: AppConfig;
   store?: AppStore;
   credits?: CreditLedger;
   clock?: Clock;
+  whatsapp?: MetaWhatsAppClient;
 }): AppRuntime {
   const store =
     input.store ??
@@ -106,13 +127,23 @@ export function createRuntime(input: {
     debounceMs: input.config.debounceMs,
     adminWaNumbers: input.config.adminWaNumbers,
     webEditUrl: `${input.config.publicBaseUrl}/simulator`,
+    itemPrices: store,
     findTenantByPhone: (phone) => {
-      if (phone.replace(/[^\d]/g, "") === input.config.defaultTenantPhone) {
+      if (digitsOnly(phone) === digitsOnly(input.config.defaultTenantPhone)) {
         return input.config.defaultTenantId;
       }
       return null;
     },
   });
+
+  const whatsapp =
+    input.whatsapp ??
+    createMetaWhatsAppClient({
+      verifyToken: input.config.whatsappVerifyToken,
+      appSecret: input.config.whatsappAppSecret,
+      accessToken: input.config.whatsappToken,
+      phoneNumberId: input.config.whatsappPhoneNumberId,
+    });
 
   return {
     config: input.config,
@@ -121,6 +152,8 @@ export function createRuntime(input: {
     clock,
     engine,
     pdfs: new Map<string, Buffer>(),
+    whatsapp,
+    seenWhatsAppMessageIds: new Set<string>(),
   };
 }
 
@@ -171,13 +204,106 @@ async function persistInvoice(
 }
 
 export function createApp(runtime: AppRuntime) {
-  const wa = createMetaWhatsAppClient({
-    verifyToken: runtime.config.whatsappVerifyToken,
-    appSecret: runtime.config.whatsappAppSecret,
-    accessToken: runtime.config.whatsappToken,
-    phoneNumberId: runtime.config.whatsappPhoneNumberId,
-  });
+  const wa = runtime.whatsapp;
   const signedLinks = createMemorySignedLinkStore();
+  const outboundGuard = createOutboundGuard({
+    limit: runtime.config.tenantDailyMsgLimit,
+    store: runtime.store,
+    now: () => runtime.clock.now(),
+  });
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function sendTenantText(to: string, body: string): Promise<boolean> {
+    const allowed = await outboundGuard.tryConsume(runtime.config.defaultTenantId);
+    if (!allowed) {
+      return false;
+    }
+    await wa.sendText(to, body);
+    return true;
+  }
+
+  async function sendEngineReply(to: string, reply: EngineReply): Promise<void> {
+    await persistInvoice(runtime, reply);
+    await sendTenantText(to, reply.text);
+  }
+
+  async function flushWhatsAppDebounce(): Promise<EngineReply | null> {
+    const reply = await runtime.engine.tick();
+    if (reply === null) {
+      return null;
+    }
+    await sendEngineReply(runtime.config.defaultTenantPhone, reply);
+    return reply;
+  }
+
+  function scheduleWhatsAppFlush(): void {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer);
+    }
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      void flushWhatsAppDebounce();
+    }, runtime.config.debounceMs);
+  }
+
+  async function reactBestEffort(
+    to: string,
+    messageId: string,
+  ): Promise<void> {
+    try {
+      await wa.sendReaction(to, messageId, "👀");
+    } catch {
+      return;
+    }
+  }
+
+  async function processWhatsAppWebhook(raw: string): Promise<void> {
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw) as unknown;
+    } catch {
+      return;
+    }
+
+    const messages = parseWhatsAppWebhookMessages(payload);
+    for (const message of messages) {
+      if (runtime.seenWhatsAppMessageIds.has(message.id)) {
+        continue;
+      }
+      runtime.seenWhatsAppMessageIds.add(message.id);
+
+      if (digitsOnly(message.from) !== digitsOnly(runtime.config.defaultTenantPhone)) {
+        continue;
+      }
+
+      if (isMediaMessageType(message.type)) {
+        await sendTenantText(message.from, MEDIA_FALLBACK_TEXT);
+        continue;
+      }
+
+      if (message.text === null) {
+        continue;
+      }
+
+      try {
+        const incoming = await runtime.engine.handleIncoming(message.text, {
+          forwarded: true,
+        });
+        if (incoming !== null) {
+          await sendEngineReply(message.from, incoming);
+          continue;
+        }
+        await reactBestEffort(message.from, message.id);
+        if (runtime.config.debounceMs <= 0) {
+          await flushWhatsAppDebounce();
+        } else {
+          scheduleWhatsAppFlush();
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
 
   return async function handle(
     req: IncomingMessage,
@@ -260,6 +386,12 @@ export function createApp(runtime: AppRuntime) {
         const header = Array.isArray(signature) ? signature[0] : signature;
         if (!wa.verifySignature(raw, header)) {
           json(res, 401, { error: "invalid signature" });
+          return;
+        }
+        try {
+          await processWhatsAppWebhook(raw);
+        } catch {
+          json(res, 200, { ok: true });
           return;
         }
         json(res, 200, { ok: true });

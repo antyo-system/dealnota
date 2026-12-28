@@ -1,3 +1,5 @@
+import { loadEnvFile } from "./load-env";
+
 export type AppConfig = {
   port: number;
   publicBaseUrl: string;
@@ -15,6 +17,7 @@ export type AppConfig = {
   databaseUrl: string;
   defaultTenantId: string;
   defaultTenantPhone: string;
+  tenantDailyMsgLimit: number;
 };
 
 function read(name: string, fallback = ""): string {
@@ -22,6 +25,8 @@ function read(name: string, fallback = ""): string {
 }
 
 export function loadConfig(): AppConfig {
+  loadEnvFile();
+  const dailyLimit = Number(read("TENANT_DAILY_MSG_LIMIT", "100"));
   return {
     port: Number(read("PORT", "3000")),
     publicBaseUrl: read("PUBLIC_BASE_URL", "http://127.0.0.1:3000"),
@@ -42,5 +47,7 @@ export function loadConfig(): AppConfig {
     databaseUrl: read("DATABASE_URL"),
     defaultTenantId: read("DEFAULT_TENANT_ID", "tenant-pilot"),
     defaultTenantPhone: read("DEFAULT_TENANT_PHONE", "628111000000"),
+    tenantDailyMsgLimit:
+      Number.isInteger(dailyLimit) && dailyLimit > 0 ? dailyLimit : 100,
   };
 }
