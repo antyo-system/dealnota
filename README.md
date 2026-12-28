@@ -23,23 +23,33 @@ NotaWA memakai **WhatsApp Business Cloud API resmi** dalam percakapan **1-on-1**
 - **Rekening langsung ke penjual.** Pembayaran masuk ke rekening penjual. NotaWA tidak menahan dana.
 - **Kuota invoice prabayar yang tidak hangus.** Kredit invoice dibeli di muka dan tetap berlaku sampai terpakai.
 
-## Core Order Flow (5 Linear States)
+## Competitive Positioning
 
-Alur pesanan hanya maju satu arah:
+Pemain Indonesia yang sudah ada antara lain [PosAgen](https://posagen.com/), [Invobis](https://invobis.id/), dan [Caleo](https://caleo.id/). NotaWA mengambil irisan yang lebih sempit: **forward-only 1-on-1 WhatsApp, tanpa dashboard, fokus pada piutang B2B (piutang, DP/cicilan) dan rekap supplier harian**.
 
-`pending_check` -> `confirmed` -> `delivered` -> `invoiced` -> `paid`
+## Core Order Flow (7 Strict States)
+
+Alur pesanan maju satu arah, dengan cabang batal dari setiap status terbuka:
+
+`pending_check` -> `confirmed` -> `delivered` -> `invoiced` -> `partially_paid` -> `paid`
+
+`cancelled` adalah status terminal dari `pending_check`, `confirmed`, `delivered`, `invoiced`, atau `partially_paid`.
 
 1. **`pending_check`** — Pesanan preorder atau data belum lengkap. Bot menanyakan field yang kurang kepada penjual.
 2. **`confirmed`** — Penjual mengonfirmasi isi pesanan. Stok siap (`ready-stock`) langsung masuk status ini dan melewati `pending_check`.
 3. **`delivered`** — Barang sudah sampai, atau diambil sendiri (`self-pickup`). Foto bukti kirim bersifat opsional. Ongkir atau gabung rute dicatat manual oleh penjual.
-4. **`invoiced`** — Invoice PDF diterbitkan. Status piutang: `piutang`.
-5. **`paid`** — Penjual menandai `lunas`. Kredit invoice dipotong secara atomik saat invoice diterbitkan.
+4. **`invoiced`** — Invoice PDF diterbitkan. Status piutang: `piutang`. Kredit invoice dipotong secara atomik saat invoice diterbitkan.
+5. **`partially_paid`** — Ada DP atau cicilan, sisa tagihan masih terbuka. Perintah `dp` / `bayar` mencatat pembayaran parsial.
+6. **`paid`** — Penjual menandai `lunas`, atau `paid_amount_idr` sudah sama dengan `total_idr`.
+7. **`cancelled`** — Penjual membatalkan pesanan dengan perintah `batal`.
 
 Catatan operasional:
 
 - Foto pengiriman opsional; pesanan tetap bisa maju tanpa foto.
 - Ongkir dan join-route diisi manual, tidak dihitung otomatis oleh model.
 - Self-pickup tidak membutuhkan alamat kirim.
+- DP di muka boleh dicatat sebelum `invoiced`; status `partially_paid` / `paid` dipakai setelah invoice terbit.
+- Perintah penjual v1: `rekap besok`, `piutang`, `dp` / `bayar`, `lunas`, `batal`.
 
 ## Tech Stack
 
@@ -69,6 +79,17 @@ Guardrail biaya balasan:
 
 Beberapa bubble yang diteruskan penjual yang sama dalam **5–8 detik** disimpan di Postgres dan digabung menjadi 1 konteks sebelum memanggil parser AI. Penundaan memakai antrean serverless yang durable (Upstash QStash atau Vercel Workflow), bukan `setTimeout` di memori.
 
+## Forward Buyer Identity & Multi-Buyer Safety
+
+Pesan terusan WhatsApp Cloud API **tidak membawa nama atau nomor pengirim asli**. Payload hanya menandai `forwarded: true`. Identitas pembeli harus datang dari kebiasaan penjual, bukan dari metadata Meta.
+
+Pola UX tanpa balasan ekstra:
+
+- **Kebiasaan utama:** penjual meneruskan bubble, lalu langsung mengetik 1 baris nama pembeli (contoh: `Bu Sari`) di jendela debounce yang sama, **atau** mengirim screenshot chat yang menampilkan nama kontak di bagian atas.
+- **Fallback tanpa balasan Meta tambahan:** jika nama pembeli belum ada, Balasan #1 tetap mengeluarkan draf item/total lengkap dengan `Pembeli: [belum diisi]` dan meminta `Balas "[Nama], OK" untuk langsung terbitkan nota`. Balasan #2 langsung mengirim PDF, tetap **2 balasan**.
+- **Cegah campur pembeli:** kunci/tutup debounce buffer segera setelah Balasan #1 terkirim. Jika parser mendeteksi lebih dari 1 pembeli atau alamat berbeda dalam 1 batch, tahan penerbitan PDF dan minta konfirmasi.
+- Pembeli berulang disimpan di `buyers` per tenant agar alamat dan telepon terisi otomatis pada pesanan berikutnya.
+
 ## Staged Scope
 
 ### v1
@@ -77,7 +98,7 @@ Beberapa bubble yang diteruskan penjual yang sama dalam **5–8 detik** disimpan
 2. Bot menindaklanjuti field yang kurang.
 3. Perintah `rekap besok` menghasilkan rekap supplier untuk keesokan hari.
 4. Penjual mengonfirmasi pesanan; sistem menerbitkan invoice PDF.
-5. Perintah `piutang` dan `lunas` mencatat status tagihan.
+5. Perintah `piutang`, `dp` / `bayar`, `lunas`, dan `batal` mencatat piutang, DP/cicilan, pelunasan, dan pembatalan.
 6. Kredit invoice dipotong secara atomik dan idempoten.
 
 ### v2
@@ -87,3 +108,5 @@ Dikerjakan setelah **3 klien berbayar**:
 - Kuota batch harian per supplier
 - Pengingat otomatis
 - Top-up QRIS di dalam chat
+- Retur
+- Kirim sebagian

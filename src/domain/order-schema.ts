@@ -5,7 +5,9 @@ export const ORDER_STATUSES = [
   "confirmed",
   "delivered",
   "invoiced",
+  "partially_paid",
   "paid",
+  "cancelled",
 ] as const;
 
 export const OrderStatusSchema = z.enum(ORDER_STATUSES);
@@ -36,11 +38,13 @@ export type ParsedOrderDraft = z.infer<typeof ParsedOrderDraftSchema>;
 export const ALLOWED_TRANSITIONS: Readonly<
   Record<OrderStatus, readonly OrderStatus[]>
 > = {
-  pending_check: ["confirmed"],
-  confirmed: ["delivered"],
-  delivered: ["invoiced"],
-  invoiced: ["paid"],
+  pending_check: ["confirmed", "cancelled"],
+  confirmed: ["delivered", "cancelled"],
+  delivered: ["invoiced", "cancelled"],
+  invoiced: ["partially_paid", "paid", "cancelled"],
+  partially_paid: ["partially_paid", "paid", "cancelled"],
   paid: [],
+  cancelled: [],
 };
 
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
@@ -107,4 +111,26 @@ export function computeOrderTotals(input: OrderTotalsInput): OrderTotals {
   assertIntegerIdr(totalIdr, "totalIdr");
 
   return { subtotalIdr, shippingIdr, totalIdr };
+}
+
+export function computeRemainingIdr(
+  totalIdr: number,
+  paidAmountIdr: number,
+): number {
+  assertIntegerIdr(totalIdr, "totalIdr");
+  assertIntegerIdr(paidAmountIdr, "paidAmountIdr");
+
+  if (totalIdr < 0) {
+    throw new Error("totalIdr must be a non-negative integer");
+  }
+  if (paidAmountIdr < 0) {
+    throw new Error("paidAmountIdr must be a non-negative integer");
+  }
+  if (paidAmountIdr > totalIdr) {
+    throw new Error("paidAmountIdr cannot exceed totalIdr");
+  }
+
+  const remainingIdr = totalIdr - paidAmountIdr;
+  assertIntegerIdr(remainingIdr, "remainingIdr");
+  return remainingIdr;
 }
