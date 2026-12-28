@@ -17,7 +17,7 @@ export const LlmParserOutputSchema = z.strictObject({
 export type LlmParserOutput = z.infer<typeof LlmParserOutputSchema>;
 
 export type OrderParserPort = {
-  parse(text: string): LlmParserOutput;
+  parse(text: string): LlmParserOutput | Promise<LlmParserOutput>;
 };
 
 const HONORIFICS = new Set([
@@ -27,6 +27,8 @@ const HONORIFICS = new Set([
   "pak",
   "bu",
   "ibu",
+  "bapak",
+  "toko",
   "bang",
   "kak",
 ]);
@@ -75,6 +77,34 @@ export function parseForwardedOrderText(text: string): LlmParserOutput {
     working.splice(buatIndex);
   }
 
+  const besokIndex = working.findIndex((token) => token.toLowerCase() === "besok");
+  if (besokIndex >= 0) {
+    notes = notes ?? "besok";
+    working.splice(besokIndex, 1);
+  }
+
+  let buyerName: string | null = null;
+  if (working.length >= 4) {
+    const first = working[0];
+    const second = working[1];
+    const third = working[2];
+    const fourth = working[3];
+    if (
+      first !== undefined &&
+      second !== undefined &&
+      third !== undefined &&
+      fourth !== undefined &&
+      HONORIFICS.has(first.toLowerCase()) &&
+      !/^\d+$/.test(second) &&
+      /^\d+$/.test(third) &&
+      UNIT_WORDS.has(fourth.toLowerCase()) &&
+      working.length >= 5
+    ) {
+      buyerName = `${first} ${second}`;
+      working.splice(0, 2);
+    }
+  }
+
   while (working.length > 0) {
     const first = working[0];
     if (first === undefined) {
@@ -101,11 +131,7 @@ export function parseForwardedOrderText(text: string): LlmParserOutput {
     throw new Error("quantity must be a positive integer");
   }
 
-  const nameTokens = working.slice(0, qtyIndex);
-  if (nameTokens.length === 0) {
-    throw new Error("forwarded order text is missing item name");
-  }
-
+  let nameTokens = working.slice(0, qtyIndex);
   const afterQty = working.slice(qtyIndex + 1);
   let unit: string | null = null;
   let unitPriceIdr: number | null = null;
@@ -118,13 +144,29 @@ export function parseForwardedOrderText(text: string): LlmParserOutput {
     }
   }
 
+  if (nameTokens.length === 0 && afterQty.length > 0) {
+    const maybeName = afterQty[0];
+    if (
+      maybeName !== undefined &&
+      !UNIT_WORDS.has(maybeName.toLowerCase()) &&
+      parseIndonesianIdr(maybeName) === null
+    ) {
+      nameTokens = [maybeName];
+      afterQty.shift();
+    }
+  }
+
+  if (nameTokens.length === 0) {
+    throw new Error("forwarded order text is missing item name");
+  }
+
   if (afterQty.length > 0) {
     const priceText = afterQty.join(" ").replace(/^@\s*/, "");
     unitPriceIdr = parseIndonesianIdr(priceText);
   }
 
   return parseLlmParserOutput({
-    buyerName: null,
+    buyerName,
     items: [
       {
         name: nameTokens.join(" "),

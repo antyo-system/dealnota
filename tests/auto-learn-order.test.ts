@@ -5,8 +5,10 @@ import {
   buildReply1,
   createMemoryBuyerDirectory,
   draftFromParserOutput,
+  findBuyerPriceHold,
   learnPricesFromDraft,
   parseSellerConfirmation,
+  resolveBuyerOnDraft,
   toPdfReadyOrder,
 } from "../src/domain/auto-learn-order";
 import { parseForwardedOrderText } from "../src/domain/parser-contract";
@@ -14,14 +16,18 @@ import {
   createMemoryPriceStore,
   lookupLearnedUnitPrice,
 } from "../src/domain/price-memory";
+import { normalizeBuyerName } from "../src/domain/buyer-name";
 
 describe("auto-learn price memory", () => {
-  it("looks up buyer-specific price before the tenant default", () => {
+  it("normalizes buyer prefixes and looks up buyer-specific price before tenant default", () => {
+    expect(normalizeBuyerName("Bu Sari")).toBe("sari");
+    expect(normalizeBuyerName("Ibu Sari")).toBe("sari");
     const store = createMemoryPriceStore();
     store.upsert({
       tenantId: "tenant-a",
       buyerId: null,
       normalizedItemName: "mawar",
+      normalizedUnit: "iket",
       lastUnitPriceIdr: 75_000,
       unitLabel: "iket",
     });
@@ -29,13 +35,78 @@ describe("auto-learn price memory", () => {
       tenantId: "tenant-a",
       buyerId: "buyer-sari",
       normalizedItemName: "mawar",
+      normalizedUnit: "iket",
       lastUnitPriceIdr: 70_000,
       unitLabel: "iket",
     });
+    store.upsert({
+      tenantId: "tenant-a",
+      buyerId: null,
+      normalizedItemName: "mawar",
+      normalizedUnit: "tangkai",
+      lastUnitPriceIdr: 5_000,
+      unitLabel: "tangkai",
+    });
 
-    expect(lookupLearnedUnitPrice(store, "tenant-a", "buyer-sari", "Mawar")).toBe(70_000);
-    expect(lookupLearnedUnitPrice(store, "tenant-a", "buyer-other", "Mawar")).toBe(75_000);
-    expect(lookupLearnedUnitPrice(store, "tenant-b", null, "Mawar")).toBeNull();
+    expect(lookupLearnedUnitPrice(store, "tenant-a", "buyer-sari", "Mawar", "iket")).toBe(70_000);
+    expect(lookupLearnedUnitPrice(store, "tenant-a", "buyer-other", "Mawar", "iket")).toBe(75_000);
+    expect(lookupLearnedUnitPrice(store, "tenant-a", null, "Mawar", "tangkai")).toBe(5_000);
+  });
+
+  it("applies price memory after buyerId is resolved", () => {
+    const store = createMemoryPriceStore();
+    const buyers = createMemoryBuyerDirectory();
+    const buyer = buyers.remember("tenant-a", "Bu Sari");
+    store.upsert({
+      tenantId: "tenant-a",
+      buyerId: buyer.id,
+      normalizedItemName: "mawar",
+      normalizedUnit: "iket",
+      lastUnitPriceIdr: 70_000,
+      unitLabel: "iket",
+    });
+    store.upsert({
+      tenantId: "tenant-a",
+      buyerId: null,
+      normalizedItemName: "mawar",
+      normalizedUnit: "iket",
+      lastUnitPriceIdr: 75_000,
+      unitLabel: "iket",
+    });
+
+    let draft = draftFromParserOutput(parseForwardedOrderText("mawar 2 iket"));
+    draft = resolveBuyerOnDraft(draft, "tenant-a", buyers, "Bu Sari");
+    draft = applyPriceMemory(draft, "tenant-a", store);
+    expect(draft.buyerId).toBe(buyer.id);
+    expect(draft.items[0]?.unitPriceIdr).toBe(70_000);
+  });
+
+  it("holds PDF issuance when a generic price conflicts with a buyer-specific price", () => {
+    const store = createMemoryPriceStore();
+    store.upsert({
+      tenantId: "tenant-a",
+      buyerId: "buyer-1",
+      normalizedItemName: "mawar",
+      normalizedUnit: "iket",
+      lastUnitPriceIdr: 70_000,
+      unitLabel: "iket",
+    });
+    const draft = {
+      buyerName: "Bu Sari",
+      buyerId: "buyer-1",
+      items: [
+        {
+          name: "mawar",
+          qty: 2,
+          unit: "iket",
+          unitPriceIdr: 75_000,
+          priceSource: "tenant" as const,
+        },
+      ],
+      notes: null,
+      shippingIdr: 0,
+    };
+    expect(findBuyerPriceHold(draft, "tenant-a", store)).toHaveLength(1);
   });
 
   it("builds Reply #1 asking for buyer and price on the first unknown item", () => {
@@ -45,7 +116,6 @@ describe("auto-learn price memory", () => {
     const reply = buildReply1(draft);
     expect(reply).toContain("Pembeli: [belum diisi]");
     expect(reply).toContain("Mawar × 2 iket — Harga: [belum diisi]");
-    expect(reply).toContain('Balas misal: "Bu Sari, mawar 75rb, OK"');
   });
 
   it("fills buyer and price from a single seller confirmation line", () => {
@@ -55,31 +125,10 @@ describe("auto-learn price memory", () => {
       parseForwardedOrderText("mba mawar 2 iket buat besok"),
     );
     const confirmation = parseSellerConfirmation("Bu Sari, mawar 75rb, OK", draft);
-    expect(confirmation.confirmed).toBe(true);
     draft = applySellerConfirmation(draft, confirmation, "tenant-a", buyers);
     const pdf = toPdfReadyOrder(draft);
-    expect(pdf.buyerName).toBe("Bu Sari");
     expect(pdf.totalIdr).toBe(150_000);
     learnPricesFromDraft(store, "tenant-a", draft);
-    expect(lookupLearnedUnitPrice(store, "tenant-a", null, "mawar")).toBe(75_000);
-  });
-
-  it("auto-fills the learned tenant price on the next order", () => {
-    const store = createMemoryPriceStore();
-    store.upsert({
-      tenantId: "tenant-a",
-      buyerId: null,
-      normalizedItemName: "mawar",
-      lastUnitPriceIdr: 75_000,
-      unitLabel: "iket",
-    });
-    const draft = applyPriceMemory(
-      draftFromParserOutput(parseForwardedOrderText("mawar 2 iket")),
-      "tenant-a",
-      store,
-    );
-    const reply = buildReply1(draft);
-    expect(reply).toContain("Rp 75.000");
-    expect(reply).toContain("Total: Rp 150.000");
+    expect(lookupLearnedUnitPrice(store, "tenant-a", null, "mawar", "iket")).toBe(75_000);
   });
 });

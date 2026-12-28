@@ -1,10 +1,9 @@
 import { computeOrderTotals } from "./order-schema";
 import { formatIdr, parseIndonesianIdr } from "./idr";
+import { normalizeBuyerName } from "./buyer-name";
+import { normalizeItemName, type LlmParserOutput } from "./parser-contract";
 import {
-  normalizeItemName,
-  type LlmParserOutput,
-} from "./parser-contract";
-import {
+  lookupBuyerSpecificUnitPrice,
   lookupLearnedUnitPrice,
   rememberLearnedPrices,
   type PriceMemoryStore,
@@ -15,6 +14,7 @@ export type DraftItem = {
   qty: number;
   unit: string | null;
   unitPriceIdr: number | null;
+  priceSource: "explicit" | "buyer" | "tenant" | "missing";
 };
 
 export type OrderDraft = {
@@ -51,10 +51,10 @@ export function createMemoryBuyerDirectory(): BuyerDirectory {
 
   return {
     findByName(tenantId, name) {
-      return rows.get(`${tenantId}::${normalizeItemName(name)}`) ?? null;
+      return rows.get(`${tenantId}::${normalizeBuyerName(name)}`) ?? null;
     },
     remember(tenantId, name) {
-      const key = `${tenantId}::${normalizeItemName(name)}`;
+      const key = `${tenantId}::${normalizeBuyerName(name)}`;
       const existing = rows.get(key);
       if (existing !== undefined) {
         return existing;
@@ -76,10 +76,28 @@ export function draftFromParserOutput(parsed: LlmParserOutput): OrderDraft {
       qty: item.qty,
       unit: item.unit,
       unitPriceIdr: item.unitPriceIdr,
+      priceSource: item.unitPriceIdr === null ? "missing" : "explicit",
     })),
     notes: parsed.notes,
     shippingIdr: 0,
   };
+}
+
+export function resolveBuyerOnDraft(
+  draft: OrderDraft,
+  tenantId: string,
+  buyers: BuyerDirectory,
+  buyerNameHint: string | null,
+): OrderDraft {
+  const name = draft.buyerName ?? buyerNameHint;
+  if (name === null || name.trim().length === 0) {
+    return draft;
+  }
+  const existing = buyers.findByName(tenantId, name);
+  if (existing !== null) {
+    return { ...draft, buyerName: existing.name, buyerId: existing.id };
+  }
+  return { ...draft, buyerName: name.trim(), buyerId: null };
 }
 
 export function applyPriceMemory(
@@ -90,19 +108,32 @@ export function applyPriceMemory(
   return {
     ...draft,
     items: draft.items.map((item) => {
-      if (item.unitPriceIdr !== null) {
+      if (item.unitPriceIdr !== null && item.priceSource === "explicit") {
         return item;
       }
-      const learned = lookupLearnedUnitPrice(
+      if (draft.buyerId !== null) {
+        const buyerPrice = lookupBuyerSpecificUnitPrice(
+          store,
+          tenantId,
+          draft.buyerId,
+          item.name,
+          item.unit,
+        );
+        if (buyerPrice !== null) {
+          return { ...item, unitPriceIdr: buyerPrice, priceSource: "buyer" };
+        }
+      }
+      const tenantPrice = lookupLearnedUnitPrice(
         store,
         tenantId,
-        draft.buyerId,
+        null,
         item.name,
+        item.unit,
       );
-      return {
-        ...item,
-        unitPriceIdr: learned,
-      };
+      if (tenantPrice !== null) {
+        return { ...item, unitPriceIdr: tenantPrice, priceSource: "tenant" };
+      }
+      return { ...item, unitPriceIdr: null, priceSource: "missing" };
     }),
   };
 }
@@ -225,6 +256,10 @@ export function parseSellerConfirmation(
     }
   }
 
+  if (!confirmed && /^ok$/i.test(text.trim())) {
+    confirmed = true;
+  }
+
   return { confirmed, buyerName, priceUpdates };
 }
 
@@ -268,6 +303,9 @@ export function applySellerConfirmation(
     const existing = buyers.findByName(tenantId, next.buyerName);
     if (existing !== null) {
       next = { ...next, buyerId: existing.id, buyerName: existing.name };
+    } else {
+      const buyer = buyers.remember(tenantId, next.buyerName);
+      next = { ...next, buyerId: buyer.id, buyerName: buyer.name };
     }
   }
 
@@ -281,12 +319,94 @@ export function applySellerConfirmation(
         if (update === undefined) {
           return item;
         }
-        return { ...item, unitPriceIdr: update.unitPriceIdr };
+        return {
+          ...item,
+          unitPriceIdr: update.unitPriceIdr,
+          priceSource: "explicit",
+        };
       }),
     };
   }
 
   return next;
+}
+
+export function findBuyerPriceHold(
+  draft: OrderDraft,
+  tenantId: string,
+  store: PriceMemoryStore,
+): Array<{ name: string; buyerPriceIdr: number; draftPriceIdr: number }> {
+  if (draft.buyerId === null) {
+    return [];
+  }
+
+  const holds: Array<{
+    name: string;
+    buyerPriceIdr: number;
+    draftPriceIdr: number;
+  }> = [];
+
+  for (const item of draft.items) {
+    if (item.unitPriceIdr === null || item.priceSource === "explicit") {
+      continue;
+    }
+    const buyerPrice = lookupBuyerSpecificUnitPrice(
+      store,
+      tenantId,
+      draft.buyerId,
+      item.name,
+      item.unit,
+    );
+    if (buyerPrice !== null && buyerPrice !== item.unitPriceIdr) {
+      holds.push({
+        name: item.name,
+        buyerPriceIdr: buyerPrice,
+        draftPriceIdr: item.unitPriceIdr,
+      });
+    }
+  }
+
+  return holds;
+}
+
+export function applyBuyerSpecificPrices(
+  draft: OrderDraft,
+  tenantId: string,
+  store: PriceMemoryStore,
+): OrderDraft {
+  if (draft.buyerId === null) {
+    return draft;
+  }
+  return {
+    ...draft,
+    items: draft.items.map((item) => {
+      if (draft.buyerId === null) {
+        return item;
+      }
+      const buyerPrice = lookupBuyerSpecificUnitPrice(
+        store,
+        tenantId,
+        draft.buyerId,
+        item.name,
+        item.unit,
+      );
+      if (buyerPrice === null) {
+        return item;
+      }
+      return { ...item, unitPriceIdr: buyerPrice, priceSource: "buyer" };
+    }),
+  };
+}
+
+export function buildBuyerPriceHoldPrompt(
+  holds: ReadonlyArray<{ name: string; buyerPriceIdr: number }>,
+): string {
+  const lines = holds.map(
+    (hold) =>
+      `${displayItemName(hold.name)} untuk pembeli ini biasanya ${formatIdr(hold.buyerPriceIdr)}.`,
+  );
+  lines.push('Balas OK untuk pakai harga khusus pembeli, atau ketik harga baru lalu OK.');
+  return lines.join("\n");
 }
 
 export function toPdfReadyOrder(draft: OrderDraft): PdfReadyOrder {

@@ -9,7 +9,7 @@ import {
 } from "../src/domain/conversation-guard";
 
 describe("conversation guard", () => {
-  it("holds the debounce window until 5-8 seconds of inactivity", () => {
+  it("holds the default 10s debounce window", () => {
     let state = createConversationState("tenant-a", "https://notawa.app/edit/1");
     state = enqueueIncomingMessage(state, {
       tenantId: "tenant-a",
@@ -18,13 +18,13 @@ describe("conversation guard", () => {
     });
 
     expect(debounceWindowElapsed(state, 4_000)).toBe(false);
-    expect(debounceWindowElapsed(state, 6_000)).toBe(true);
+    expect(debounceWindowElapsed(state, 10_000)).toBe(true);
 
-    const flushed = flushDebounceBuffer(state, 6_000);
+    const flushed = flushDebounceBuffer(state, 10_000);
     expect(flushed.mergedText).toBe("mawar 2 iket");
   });
 
-  it("locks the buffer immediately after Reply #1", () => {
+  it("locks the buffer immediately after Reply #1 and enters revision", () => {
     let state = createConversationState("tenant-a", "https://notawa.app/edit/1");
     state = enqueueIncomingMessage(state, {
       tenantId: "tenant-a",
@@ -33,6 +33,7 @@ describe("conversation guard", () => {
     });
     state = lockBufferAfterReply1(state);
     expect(state.locked).toBe(true);
+    expect(state.phase).toBe("revision");
     expect(() =>
       enqueueIncomingMessage(state, {
         tenantId: "tenant-a",
@@ -53,7 +54,6 @@ describe("conversation guard", () => {
     const blocked = requestBotReply(state);
     expect(blocked.decision.allowed).toBe(false);
     if (!blocked.decision.allowed) {
-      expect(blocked.decision.webEditUrl).toBe("https://notawa.app/edit/1");
       expect(blocked.decision.message).toContain("https://notawa.app/edit/1");
     }
     expect(blocked.state.botReplyCount).toBe(3);

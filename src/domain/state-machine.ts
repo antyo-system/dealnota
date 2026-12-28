@@ -1,5 +1,5 @@
 export {
-  ALLOWED_TRANSITIONS,
-  canTransition,
-  initialOrderStatus,
-} from "./order-schema";
+  ALLOWED_ORDER_TRANSITIONS,
+  canTransitionOrder,
+  paymentStatusFromAmounts,
+} from "./status-model";
