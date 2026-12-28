@@ -27,4 +27,16 @@ describe("phase 0 migrations", () => {
     expect(sql).toContain("normalized_unit");
     expect(sql).toContain("item_price_memory_tenant_buyer_item_unit_uidx");
   });
+
+  it("adds additive tenant last-price columns in 004", () => {
+    const sql = readFileSync(
+      new URL("../supabase/migrations/004_item_price_memory.sql", import.meta.url),
+      "utf8",
+    );
+    expect(sql).toContain("last_unit_price");
+    expect(sql).toContain("normalized_item_name");
+    expect(sql).toContain("tenant_id");
+    expect(sql).toContain("updated_at");
+    expect(sql).toContain("force row level security");
+  });
 });

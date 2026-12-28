@@ -8,6 +8,7 @@ export type MetaWhatsAppClient = {
   }): string;
   verifySignature(rawBody: string, signatureHeader: string | undefined): boolean;
   sendText(to: string, body: string): Promise<void>;
+  sendReaction(to: string, messageId: string, emoji: string): Promise<void>;
 };
 
 export function createMetaWhatsAppClient(input: {
@@ -18,6 +19,35 @@ export function createMetaWhatsAppClient(input: {
   fetchImpl?: typeof fetch;
 }): MetaWhatsAppClient {
   const fetchImpl = input.fetchImpl ?? fetch;
+
+  function credentialsReady(): boolean {
+    return (
+      input.accessToken !== undefined &&
+      input.phoneNumberId !== undefined &&
+      input.accessToken.length > 0 &&
+      input.phoneNumberId.length > 0
+    );
+  }
+
+  async function postMessage(body: Record<string, unknown>): Promise<void> {
+    if (!credentialsReady() || input.phoneNumberId === undefined) {
+      return;
+    }
+    const response = await fetchImpl(
+      `https://graph.facebook.com/v21.0/${input.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${input.accessToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`WhatsApp send failed with status ${response.status}`);
+    }
+  }
 
   return {
     verifyChallenge(query) {
@@ -45,33 +75,23 @@ export function createMetaWhatsAppClient(input: {
       );
     },
     async sendText(to, body) {
-      if (
-        input.accessToken === undefined ||
-        input.phoneNumberId === undefined ||
-        input.accessToken.length === 0 ||
-        input.phoneNumberId.length === 0
-      ) {
-        return;
-      }
-      const response = await fetchImpl(
-        `https://graph.facebook.com/v21.0/${input.phoneNumberId}/messages`,
-        {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${input.accessToken}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            to,
-            type: "text",
-            text: { body },
-          }),
+      await postMessage({
+        messaging_product: "whatsapp",
+        to,
+        type: "text",
+        text: { body },
+      });
+    },
+    async sendReaction(to, messageId, emoji) {
+      await postMessage({
+        messaging_product: "whatsapp",
+        to,
+        type: "reaction",
+        reaction: {
+          message_id: messageId,
+          emoji,
         },
-      );
-      if (!response.ok) {
-        throw new Error(`WhatsApp send failed with status ${response.status}`);
-      }
+      });
     },
   };
 }

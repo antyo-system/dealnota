@@ -5,7 +5,10 @@ export const LlmParserItemSchema = z.strictObject({
   name: z.string().trim().min(1),
   qty: z.number().int().positive(),
   unit: z.string().trim().min(1).nullable(),
-  unitPriceIdr: z.number().int().positive().nullable(),
+  unitPriceIdr: z.preprocess(
+    (value) => (value === 0 ? null : value),
+    z.number().int().positive().nullable(),
+  ),
 });
 export type LlmParserItem = z.infer<typeof LlmParserItemSchema>;
 

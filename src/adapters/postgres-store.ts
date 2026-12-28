@@ -1,6 +1,11 @@
 import pg from "pg";
 import type { PriceMemoryRecord } from "../domain/price-memory";
-import type { AppStore, StoredOrder, TenantRecord } from "./store";
+import type {
+  AppStore,
+  ItemPriceMemoryRecord,
+  StoredOrder,
+  TenantRecord,
+} from "./store";
 
 function mapTenant(row: Record<string, unknown>): TenantRecord {
   return {
@@ -18,6 +23,11 @@ function mapTenant(row: Record<string, unknown>): TenantRecord {
 
 export function createPostgresStore(connectionString: string): AppStore {
   const pool = new pg.Pool({ connectionString });
+  const dailyOutbound = new Map<string, number>();
+
+  function dailyKey(tenantId: string, dayKey: string): string {
+    return `${tenantId}::${dayKey}`;
+  }
 
   return {
     async getTenantById(tenantId) {
@@ -172,9 +182,18 @@ export function createPostgresStore(connectionString: string): AppStore {
       await pool.query(
         `insert into public.item_price_memory (
            tenant_id, buyer_id, normalized_item_name, normalized_unit,
-           last_unit_price_idr, unit_label
-         ) values ($1,$2,$3,$4,$5,$6)
-         on conflict do nothing`,
+           last_unit_price_idr, last_unit_price, unit_label
+         ) values ($1,$2,$3,$4,$5,$5,$6)
+         on conflict (
+           tenant_id,
+           (coalesce(buyer_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+           normalized_item_name,
+           normalized_unit
+         ) do update set
+           last_unit_price_idr = excluded.last_unit_price_idr,
+           last_unit_price = excluded.last_unit_price,
+           unit_label = excluded.unit_label,
+           updated_at = now()`,
         [
           record.tenantId,
           record.buyerId,
@@ -206,6 +225,64 @@ export function createPostgresStore(connectionString: string): AppStore {
         lastUnitPriceIdr: Number(row.last_unit_price_idr),
         unitLabel: row.unit_label === null ? null : String(row.unit_label),
       };
+    },
+    async rememberItemPrice(record: ItemPriceMemoryRecord) {
+      if (!Number.isInteger(record.lastUnitPrice) || record.lastUnitPrice <= 0) {
+        throw new Error("lastUnitPrice must be a positive integer");
+      }
+      await pool.query(
+        `insert into public.item_price_memory (
+           tenant_id, buyer_id, normalized_item_name, normalized_unit,
+           last_unit_price_idr, last_unit_price, unit_label, updated_at
+         ) values ($1, null, $2, '', $3, $3, null, to_timestamp($4 / 1000.0))
+         on conflict (
+           tenant_id,
+           (coalesce(buyer_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+           normalized_item_name,
+           normalized_unit
+         ) do update set
+           last_unit_price_idr = excluded.last_unit_price_idr,
+           last_unit_price = excluded.last_unit_price,
+           updated_at = excluded.updated_at`,
+        [
+          record.tenantId,
+          record.normalizedItemName,
+          record.lastUnitPrice,
+          record.updatedAt,
+        ],
+      );
+    },
+    async lookupItemPrice(tenantId, normalizedItemName) {
+      const result = await pool.query(
+        `select tenant_id, normalized_item_name,
+                coalesce(last_unit_price, last_unit_price_idr) as last_unit_price,
+                updated_at
+         from public.item_price_memory
+         where tenant_id = $1
+           and normalized_item_name = $2
+           and buyer_id is null
+         order by updated_at desc
+         limit 1`,
+        [tenantId, normalizedItemName],
+      );
+      const row = result.rows[0] as Record<string, unknown> | undefined;
+      if (row === undefined) {
+        return null;
+      }
+      return {
+        tenantId: String(row.tenant_id),
+        normalizedItemName: String(row.normalized_item_name),
+        lastUnitPrice: Number(row.last_unit_price),
+        updatedAt: new Date(String(row.updated_at)).getTime(),
+      };
+    },
+    async getDailyOutboundCount(tenantId, dayKey) {
+      return dailyOutbound.get(dailyKey(tenantId, dayKey)) ?? 0;
+    },
+    async incrementDailyOutboundCount(tenantId, dayKey) {
+      const next = (dailyOutbound.get(dailyKey(tenantId, dayKey)) ?? 0) + 1;
+      dailyOutbound.set(dailyKey(tenantId, dayKey), next);
+      return next;
     },
   };
 }

@@ -14,6 +14,7 @@ import {
   resolveBuyerOnDraft,
   toPdfReadyOrder,
   type BuyerDirectory,
+  type DraftItem,
   type OrderDraft,
   type PdfReadyOrder,
 } from "./auto-learn-order";
@@ -47,11 +48,30 @@ import {
 import { routeSellerInput } from "./input-router";
 import {
   deterministicOrderParser,
+  normalizeItemName,
   type OrderParserPort,
 } from "./parser-contract";
 import { createMemoryPriceStore, type PriceMemoryStore } from "./price-memory";
 import { computeRemainingIdr } from "./order-schema";
 import { formatIdr } from "./idr";
+
+export type ItemPriceMemoryPort = {
+  lookupItemPrice(
+    tenantId: string,
+    normalizedItemName: string,
+  ): Promise<{
+    tenantId: string;
+    normalizedItemName: string;
+    lastUnitPrice: number;
+    updatedAt: number;
+  } | null>;
+  rememberItemPrice(record: {
+    tenantId: string;
+    normalizedItemName: string;
+    lastUnitPrice: number;
+    updatedAt: number;
+  }): Promise<void>;
+};
 
 export type Clock = {
   now(): number;
@@ -89,6 +109,7 @@ export function createNotaEngine(input: {
   debounceMs?: number;
   adminWaNumbers?: readonly string[];
   findTenantByPhone?: (phone: string) => string | null;
+  itemPrices?: ItemPriceMemoryPort;
 }): NotaEngine {
   const parser = input.parser ?? deterministicOrderParser;
   const priceMemory = input.priceMemory ?? createMemoryPriceStore();
@@ -141,17 +162,63 @@ export function createNotaEngine(input: {
     };
   }
 
+  async function fillMissingPricesFromStore(draft: OrderDraft): Promise<OrderDraft> {
+    if (input.itemPrices === undefined) {
+      return draft;
+    }
+    const items: DraftItem[] = [];
+    for (const item of draft.items) {
+      if (item.unitPriceIdr !== null && item.unitPriceIdr > 0) {
+        items.push(item);
+        continue;
+      }
+      const remembered = await input.itemPrices.lookupItemPrice(
+        input.tenantId,
+        normalizeItemName(item.name),
+      );
+      if (remembered === null) {
+        items.push({ ...item, unitPriceIdr: null, priceSource: "missing" as const });
+        continue;
+      }
+      items.push({
+        ...item,
+        unitPriceIdr: remembered.lastUnitPrice,
+        priceSource: "tenant" as const,
+      });
+    }
+    return { ...draft, items };
+  }
+
+  async function persistConfirmedPrices(currentDraft: OrderDraft): Promise<void> {
+    if (input.itemPrices === undefined) {
+      return;
+    }
+    for (const item of currentDraft.items) {
+      if (item.unitPriceIdr === null || item.unitPriceIdr <= 0) {
+        continue;
+      }
+      await input.itemPrices.rememberItemPrice({
+        tenantId: input.tenantId,
+        normalizedItemName: normalizeItemName(item.name),
+        lastUnitPrice: item.unitPriceIdr,
+        updatedAt: input.clock.now(),
+      });
+    }
+  }
+
   async function parseOrderText(text: string): Promise<OrderDraft> {
     const parsed = await parser.parse(text);
     let next = draftFromParserOutput(parsed);
     next = resolveBuyerOnDraft(next, input.tenantId, buyers, buyerNameHint);
     next = applyPriceMemory(next, input.tenantId, priceMemory);
+    next = await fillMissingPricesFromStore(next);
     return next;
   }
 
-  function issueConfirmedInvoice(currentDraft: OrderDraft): EngineReply {
+  async function issueConfirmedInvoice(currentDraft: OrderDraft): Promise<EngineReply> {
     const pdfReady = toPdfReadyOrder(currentDraft);
     learnPricesFromDraft(priceMemory, input.tenantId, currentDraft);
+    await persistConfirmedPrices(currentDraft);
     order = createLifecycleOrder({
       id: `order-${orderSeq}`,
       tenantId: input.tenantId,
@@ -193,11 +260,19 @@ export function createNotaEngine(input: {
       } else if (confirmation.confirmed || /^ok$/i.test(text.trim())) {
         draft = applyBuyerSpecificPrices(draft, input.tenantId, priceMemory);
       } else {
-        return sendReply("prompt", buildReply1(draft), null);
+        return sendReply(
+          "prompt",
+          buildReply1(draft, conversation.webEditUrl),
+          null,
+        );
       }
       pendingPriceHold = false;
       if (missingPrices(draft)) {
-        return sendReply("prompt", buildReply1(draft), null);
+        return sendReply(
+          "prompt",
+          buildReply1(draft, conversation.webEditUrl),
+          null,
+        );
       }
       return issueConfirmedInvoice(draft);
     }
@@ -210,13 +285,18 @@ export function createNotaEngine(input: {
       buyers,
     );
     draft = applyPriceMemory(draft, input.tenantId, priceMemory);
+    draft = await fillMissingPricesFromStore(draft);
 
     if (order !== null) {
       order = recordRevision(order);
     }
 
     if (!confirmation.confirmed || missingPrices(draft)) {
-      return sendReply("prompt", buildReply1(draft), null);
+      return sendReply(
+        "prompt",
+        buildReply1(draft, conversation.webEditUrl),
+        null,
+      );
     }
 
     const holds = findBuyerPriceHold(draft, input.tenantId, priceMemory);
@@ -372,7 +452,11 @@ export function createNotaEngine(input: {
       const flushed = flushDebounceBuffer(conversation, input.clock.now());
       conversation = flushed.state;
       draft = await parseOrderText(flushed.mergedText);
-      const reply = sendReply("draft", buildReply1(draft), null);
+      const reply = sendReply(
+        "draft",
+        buildReply1(draft, conversation.webEditUrl),
+        null,
+      );
       conversation = lockBufferAfterReply1(conversation);
       return reply;
     },

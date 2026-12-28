@@ -75,8 +75,14 @@ export function draftFromParserOutput(parsed: LlmParserOutput): OrderDraft {
       name: item.name,
       qty: item.qty,
       unit: item.unit,
-      unitPriceIdr: item.unitPriceIdr,
-      priceSource: item.unitPriceIdr === null ? "missing" : "explicit",
+      unitPriceIdr:
+        item.unitPriceIdr === null || item.unitPriceIdr <= 0
+          ? null
+          : item.unitPriceIdr,
+      priceSource:
+        item.unitPriceIdr === null || item.unitPriceIdr <= 0
+          ? "missing"
+          : "explicit",
     })),
     notes: parsed.notes,
     shippingIdr: 0,
@@ -108,7 +114,11 @@ export function applyPriceMemory(
   return {
     ...draft,
     items: draft.items.map((item) => {
-      if (item.unitPriceIdr !== null && item.priceSource === "explicit") {
+      if (
+        item.unitPriceIdr !== null &&
+        item.unitPriceIdr > 0 &&
+        item.priceSource === "explicit"
+      ) {
         return item;
       }
       if (draft.buyerId !== null) {
@@ -143,7 +153,15 @@ export function missingBuyer(draft: OrderDraft): boolean {
 }
 
 export function missingPrices(draft: OrderDraft): boolean {
-  return draft.items.some((item) => item.unitPriceIdr === null);
+  return draft.items.some(
+    (item) => item.unitPriceIdr === null || item.unitPriceIdr <= 0,
+  );
+}
+
+export function draftHasAutoFilledPrices(draft: OrderDraft): boolean {
+  return draft.items.some(
+    (item) => item.priceSource === "tenant" || item.priceSource === "buyer",
+  );
 }
 
 export function draftIsComplete(draft: OrderDraft): boolean {
@@ -165,7 +183,7 @@ function formatQtyUnit(item: DraftItem): string {
   return `${item.qty} ${item.unit}`;
 }
 
-export function buildReply1(draft: OrderDraft): string {
+export function buildReply1(draft: OrderDraft, webEditUrl?: string): string {
   const lines: string[] = [];
   lines.push(
     missingBuyer(draft)
@@ -210,6 +228,14 @@ export function buildReply1(draft: OrderDraft): string {
     }
   } else {
     lines.push("Balas OK untuk terbitkan nota");
+  }
+
+  if (draftHasAutoFilledPrices(draft)) {
+    lines.push("Harga diisi otomatis dari pesanan sebelumnya.");
+  }
+
+  if (webEditUrl !== undefined && webEditUrl.trim().length > 0) {
+    lines.push(`Revisi tanpa chat: ${webEditUrl}`);
   }
 
   return lines.join("\n");
