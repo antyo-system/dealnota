@@ -1,8 +1,8 @@
-export const DEBOUNCE_MIN_MS = 5_000;
-export const DEBOUNCE_MAX_MS = 8_000;
-export const DEBOUNCE_FLUSH_MS = 6_000;
+export const DEFAULT_DEBOUNCE_MS = 10_000;
 export const TARGET_BOT_REPLIES_PER_ORDER = 2;
 export const MAX_BOT_REPLIES_PER_ORDER = 3;
+
+export type ConversationPhase = "collecting" | "revision" | "closed";
 
 export type BufferedMessage = {
   tenantId: string;
@@ -15,8 +15,10 @@ export type ConversationState = {
   buffer: BufferedMessage[];
   lastMessageAt: number | null;
   locked: boolean;
+  phase: ConversationPhase;
   botReplyCount: number;
   webEditUrl: string;
+  debounceMs: number;
 };
 
 export type BotReplyDecision =
@@ -35,14 +37,17 @@ export type BotReplyDecision =
 export function createConversationState(
   tenantId: string,
   webEditUrl: string,
+  debounceMs = DEFAULT_DEBOUNCE_MS,
 ): ConversationState {
   return {
     tenantId,
     buffer: [],
     lastMessageAt: null,
     locked: false,
+    phase: "collecting",
     botReplyCount: 0,
     webEditUrl,
+    debounceMs,
   };
 }
 
@@ -53,7 +58,7 @@ export function enqueueIncomingMessage(
   if (message.tenantId !== state.tenantId) {
     throw new Error("incoming message tenant_id must match conversation tenant_id");
   }
-  if (state.locked) {
+  if (state.locked || state.phase !== "collecting") {
     throw new Error("debounce buffer is locked after Reply #1");
   }
 
@@ -68,11 +73,15 @@ export function debounceWindowElapsed(
   state: ConversationState,
   now: number,
 ): boolean {
-  if (state.locked || state.lastMessageAt === null || state.buffer.length === 0) {
+  if (
+    state.locked ||
+    state.phase !== "collecting" ||
+    state.lastMessageAt === null ||
+    state.buffer.length === 0
+  ) {
     return false;
   }
-  const idleMs = now - state.lastMessageAt;
-  return idleMs >= DEBOUNCE_FLUSH_MS && idleMs >= DEBOUNCE_MIN_MS;
+  return now - state.lastMessageAt >= state.debounceMs;
 }
 
 export function flushDebounceBuffer(
@@ -99,6 +108,16 @@ export function lockBufferAfterReply1(
   return {
     ...state,
     locked: true,
+    phase: "revision",
+    buffer: [],
+  };
+}
+
+export function closeConversation(state: ConversationState): ConversationState {
+  return {
+    ...state,
+    locked: true,
+    phase: "closed",
     buffer: [],
   };
 }
@@ -120,13 +139,11 @@ export function requestBotReply(state: ConversationState): {
   }
 
   const replyNumber = state.botReplyCount + 1;
-  const nextState = {
-    ...state,
-    botReplyCount: replyNumber,
-  };
-
   return {
-    state: nextState,
+    state: {
+      ...state,
+      botReplyCount: replyNumber,
+    },
     decision: {
       allowed: true,
       replyNumber,

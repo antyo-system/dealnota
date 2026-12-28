@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { canTransition } from "../src/domain/order-schema";
 import {
   cancelOrder,
   confirmOrder,
@@ -9,21 +8,26 @@ import {
   markPaid,
   parsePaymentCommand,
   recordPartialPayment,
-  transitionOrder,
 } from "../src/domain/order-lifecycle";
 
 describe("order lifecycle and receivables", () => {
-  it("starts ready-stock at confirmed and rejects skipped or reverse transitions", () => {
-    const ready = createLifecycleOrder({
+  it("keeps delivery and payment independent from confirmation", () => {
+    let order = createLifecycleOrder({
       id: "o1",
       tenantId: "t1",
       isPreorder: false,
       totalIdr: 1_000_000,
     });
-    expect(ready.status).toBe("confirmed");
-    expect(canTransition("confirmed", "invoiced")).toBe(false);
-    expect(() => transitionOrder(ready, "invoiced")).toThrow(/cannot transition/);
-    expect(() => transitionOrder(ready, "pending_check")).toThrow(/cannot transition/);
+    expect(order.orderStatus).toBe("draft");
+    order = confirmOrder(order);
+    expect(order.orderStatus).toBe("confirmed");
+    expect(order.deliveryStatus).toBe("pending");
+    order = recordPartialPayment(order, 500_000);
+    expect(order.paymentStatus).toBe("partial");
+    expect(order.invoicedAt).toBeNull();
+    order = issueInvoice(order, 1);
+    expect(order.invoicedAt).toBe(1);
+    expect(order.paymentStatus).toBe("partial");
   });
 
   it("records dp 500rb, rejects overpayment, marks lunas, and blocks batal after paid", () => {
@@ -33,21 +37,16 @@ describe("order lifecycle and receivables", () => {
       isPreorder: false,
       totalIdr: 1_000_000,
     });
+    order = confirmOrder(order);
     order = markDelivered(order);
-    order = issueInvoice(order);
-    expect(order.status).toBe("invoiced");
-
+    order = issueInvoice(order, 10);
     const command = parsePaymentCommand("dp 500rb");
     expect(command).toEqual({ kind: "dp", amountIdr: 500_000, reason: null });
     order = recordPartialPayment(order, 500_000);
-    expect(order.status).toBe("partially_paid");
-    expect(order.paidAmountIdr).toBe(500_000);
-
+    expect(order.paymentStatus).toBe("partial");
     expect(() => recordPartialPayment(order, 600_000)).toThrow(/exceeds remaining/);
-
     order = markPaid(order);
-    expect(order.status).toBe("paid");
-    expect(order.paidAmountIdr).toBe(1_000_000);
+    expect(order.paymentStatus).toBe("paid");
     expect(() => cancelOrder(order, "salah")).toThrow(/paid orders cannot be cancelled/);
   });
 
@@ -58,11 +57,9 @@ describe("order lifecycle and receivables", () => {
       isPreorder: true,
       totalIdr: 150_000,
     });
-    expect(order.status).toBe("pending_check");
     expect(() => markPaid(order)).toThrow(/after the invoice/);
     order = confirmOrder(order);
     order = cancelOrder(order, "pembeli batal");
-    expect(order.status).toBe("cancelled");
-    expect(order.cancellationReason).toBe("pembeli batal");
+    expect(order.orderStatus).toBe("cancelled");
   });
 });

@@ -1,7 +1,10 @@
 export const STANDARD_PRICE_PER_NOTE_IDR = 2_500;
 export const VOLUME_FLOOR_PER_NOTE_IDR = 2_000;
-export const ONBOARDING_CREDIT_BALANCE = 30;
+export const ONBOARDING_CREDIT_BALANCE = 15;
+export const FIRST_TOPUP_BONUS_NOTES = 15;
 export const REFERRAL_BONUS_NOTES = 20;
+export const LOW_QUOTA_THRESHOLD = 5;
+export const EMERGENCY_GRACE_NOTES = 3;
 
 export const STANDARD_PACKAGES = [
   { id: "starter", priceIdr: 50_000, notes: 20 },
@@ -22,10 +25,12 @@ export type CreditLedgerEntry = {
   amount: number;
   balanceAfter: number;
   idempotencyKey: string;
+  externalPaymentId: string | null;
 };
 
 export type CreditLedger = {
   getBalance(tenantId: string): number;
+  isLowQuota(tenantId: string): boolean;
   ensureTenant(tenantId: string, openingBalance?: number): void;
   applyTopUp(input: {
     tenantId: string;
@@ -33,12 +38,26 @@ export type CreditLedger = {
     notes: number;
     priceIdr: number;
     unlimited?: boolean;
-  }): { balance: number; alreadyProcessed: boolean; notesAdded: number };
+  }): {
+    balance: number;
+    alreadyProcessed: boolean;
+    notesAdded: number;
+    bonusNotes: number;
+  };
+  grantAdminTopUp(input: {
+    tenantId: string;
+    qty: number;
+    idempotencyKey: string;
+  }): { balance: number; alreadyProcessed: boolean };
+  grantEmergencyGrace(input: {
+    tenantId: string;
+    idempotencyKey: string;
+  }): { balance: number; alreadyProcessed: boolean };
   deductInvoiceCredit(input: {
     tenantId: string;
     orderId: string;
     idempotencyKey: string;
-    orderStatus: string;
+    invoiced: boolean;
   }): { balance: number; alreadyProcessed: boolean };
   grantReferralBonus(input: {
     tenantId: string;
@@ -89,7 +108,7 @@ export function assertSellablePackage(input: {
     };
   }
 
-  if (perNote < STANDARD_PRICE_PER_NOTE_IDR && perNote >= VOLUME_FLOOR_PER_NOTE_IDR) {
+  if (perNote <= STANDARD_PRICE_PER_NOTE_IDR && perNote >= VOLUME_FLOOR_PER_NOTE_IDR) {
     return {
       notes: input.notes,
       priceIdr: input.priceIdr,
@@ -97,21 +116,17 @@ export function assertSellablePackage(input: {
     };
   }
 
-  if (perNote === STANDARD_PRICE_PER_NOTE_IDR) {
-    return {
-      notes: input.notes,
-      priceIdr: input.priceIdr,
-      pricePerNoteIdr: perNote,
-    };
-  }
-
-  throw new Error("package price must be Rp 2.500/nota or a volume prepaid deal at or above Rp 2.000/nota");
+  throw new Error(
+    "package price must be Rp 2.500/nota or a volume prepaid deal at or above Rp 2.000/nota",
+  );
 }
 
 export function createCreditLedger(): CreditLedger {
   const balances = new Map<string, number>();
   const entries: CreditLedgerEntry[] = [];
   const paidTopUpTenants = new Set<string>();
+  const firstTopUpBonusGranted = new Set<string>();
+  const emergencyGraceGranted = new Set<string>();
 
   function requireTenant(tenantId: string): number {
     const balance = balances.get(tenantId);
@@ -125,9 +140,38 @@ export function createCreditLedger(): CreditLedger {
     return entries.find((entry) => entry.idempotencyKey === idempotencyKey);
   }
 
+  function credit(
+    tenantId: string,
+    amount: number,
+    entryType: CreditEntryType,
+    idempotencyKey: string,
+    externalPaymentId: string | null,
+    orderId: string | null = null,
+  ): number {
+    const current = requireTenant(tenantId);
+    const balance = current + amount;
+    if (balance < 0) {
+      throw new Error("insufficient credits");
+    }
+    balances.set(tenantId, balance);
+    entries.push({
+      tenantId,
+      orderId,
+      entryType,
+      amount,
+      balanceAfter: balance,
+      idempotencyKey,
+      externalPaymentId,
+    });
+    return balance;
+  }
+
   return {
     getBalance(tenantId) {
       return requireTenant(tenantId);
+    },
+    isLowQuota(tenantId) {
+      return requireTenant(tenantId) <= LOW_QUOTA_THRESHOLD;
     },
     ensureTenant(tenantId, openingBalance = ONBOARDING_CREDIT_BALANCE) {
       if (balances.has(tenantId)) {
@@ -145,6 +189,7 @@ export function createCreditLedger(): CreditLedger {
           amount: openingBalance,
           balanceAfter: openingBalance,
           idempotencyKey: `onboarding:${tenantId}`,
+          externalPaymentId: null,
         });
       }
     },
@@ -155,7 +200,7 @@ export function createCreditLedger(): CreditLedger {
         if (
           existing.tenantId !== input.tenantId ||
           existing.entryType !== "topup" ||
-          existing.amount !== pack.notes
+          existing.externalPaymentId !== input.paymentId
         ) {
           throw new Error("idempotency_key already used for a different operation");
         }
@@ -163,29 +208,89 @@ export function createCreditLedger(): CreditLedger {
           balance: existing.balanceAfter,
           alreadyProcessed: true,
           notesAdded: 0,
+          bonusNotes: 0,
         };
       }
 
-      const current = requireTenant(input.tenantId);
-      const balance = current + pack.notes;
-      balances.set(input.tenantId, balance);
-      entries.push({
-        tenantId: input.tenantId,
-        orderId: null,
-        entryType: "topup",
-        amount: pack.notes,
-        balanceAfter: balance,
-        idempotencyKey: input.paymentId,
-      });
+      const duplicateExternal = entries.find(
+        (entry) =>
+          entry.tenantId === input.tenantId &&
+          entry.entryType === "topup" &&
+          entry.externalPaymentId === input.paymentId,
+      );
+      if (duplicateExternal !== undefined) {
+        return {
+          balance: duplicateExternal.balanceAfter,
+          alreadyProcessed: true,
+          notesAdded: 0,
+          bonusNotes: 0,
+        };
+      }
+
+      let balance = credit(
+        input.tenantId,
+        pack.notes,
+        "topup",
+        input.paymentId,
+        input.paymentId,
+      );
+      let bonusNotes = 0;
+      if (!firstTopUpBonusGranted.has(input.tenantId)) {
+        firstTopUpBonusGranted.add(input.tenantId);
+        bonusNotes = FIRST_TOPUP_BONUS_NOTES;
+        balance = credit(
+          input.tenantId,
+          bonusNotes,
+          "manual_adjustment",
+          `first-topup-bonus:${input.tenantId}`,
+          null,
+        );
+      }
       paidTopUpTenants.add(input.tenantId);
-      return { balance, alreadyProcessed: false, notesAdded: pack.notes };
+      return {
+        balance,
+        alreadyProcessed: false,
+        notesAdded: pack.notes,
+        bonusNotes,
+      };
+    },
+    grantAdminTopUp(input) {
+      if (!Number.isInteger(input.qty) || input.qty <= 0) {
+        throw new Error("admin top-up qty must be a positive integer");
+      }
+      const existing = findEntry(input.idempotencyKey);
+      if (existing !== undefined) {
+        return { balance: existing.balanceAfter, alreadyProcessed: true };
+      }
+      const balance = credit(
+        input.tenantId,
+        input.qty,
+        "manual_adjustment",
+        input.idempotencyKey,
+        null,
+      );
+      return { balance, alreadyProcessed: false };
+    },
+    grantEmergencyGrace(input) {
+      const existing = findEntry(input.idempotencyKey);
+      if (existing !== undefined) {
+        return { balance: existing.balanceAfter, alreadyProcessed: true };
+      }
+      if (emergencyGraceGranted.has(input.tenantId)) {
+        throw new Error("emergency grace notes already granted");
+      }
+      emergencyGraceGranted.add(input.tenantId);
+      const balance = credit(
+        input.tenantId,
+        EMERGENCY_GRACE_NOTES,
+        "manual_adjustment",
+        input.idempotencyKey,
+        null,
+      );
+      return { balance, alreadyProcessed: false };
     },
     deductInvoiceCredit(input) {
-      if (
-        input.orderStatus !== "invoiced" &&
-        input.orderStatus !== "partially_paid" &&
-        input.orderStatus !== "paid"
-      ) {
+      if (!input.invoiced) {
         throw new Error("invoice credit can be deducted only after the order is invoiced");
       }
 
@@ -215,21 +320,24 @@ export function createCreditLedger(): CreditLedger {
         throw new Error("insufficient credits");
       }
 
-      const balance = current - 1;
-      balances.set(input.tenantId, balance);
-      entries.push({
-        tenantId: input.tenantId,
-        orderId: input.orderId,
-        entryType: "invoice_deduction",
-        amount: -1,
-        balanceAfter: balance,
-        idempotencyKey: input.idempotencyKey,
-      });
+      const balance = credit(
+        input.tenantId,
+        -1,
+        "invoice_deduction",
+        input.idempotencyKey,
+        null,
+        input.orderId,
+      );
       return { balance, alreadyProcessed: false };
     },
     grantReferralBonus(input) {
-      if (!input.referredHasPaidTopUp && !paidTopUpTenants.has(input.referredTenantId)) {
-        throw new Error("referral bonus is granted only after the referred tenant completes a paid top-up");
+      if (
+        !input.referredHasPaidTopUp &&
+        !paidTopUpTenants.has(input.referredTenantId)
+      ) {
+        throw new Error(
+          "referral bonus is granted only after the referred tenant completes a paid top-up",
+        );
       }
 
       const existing = findEntry(input.idempotencyKey);
@@ -237,18 +345,71 @@ export function createCreditLedger(): CreditLedger {
         return { balance: existing.balanceAfter, alreadyProcessed: true };
       }
 
-      const current = requireTenant(input.tenantId);
-      const balance = current + REFERRAL_BONUS_NOTES;
-      balances.set(input.tenantId, balance);
-      entries.push({
-        tenantId: input.tenantId,
-        orderId: null,
-        entryType: "manual_adjustment",
-        amount: REFERRAL_BONUS_NOTES,
-        balanceAfter: balance,
-        idempotencyKey: input.idempotencyKey,
-      });
+      const balance = credit(
+        input.tenantId,
+        REFERRAL_BONUS_NOTES,
+        "manual_adjustment",
+        input.idempotencyKey,
+        null,
+      );
       return { balance, alreadyProcessed: false };
     },
   };
+}
+
+export function isAdminWaNumber(
+  phone: string,
+  adminNumbers: readonly string[],
+): boolean {
+  const normalized = phone.replace(/[^\d]/g, "");
+  return adminNumbers.some((entry) => entry.replace(/[^\d]/g, "") === normalized);
+}
+
+export type QrisWebhookPayload = {
+  provider: "midtrans" | "duitku";
+  externalPaymentId: string;
+  tenantId: string;
+  notes: number;
+  priceIdr: number;
+  status: string;
+};
+
+export function parseQrisWebhook(body: unknown): QrisWebhookPayload {
+  if (typeof body !== "object" || body === null) {
+    throw new Error("QRIS webhook payload must be an object");
+  }
+  const record = body as Record<string, unknown>;
+  const providerRaw = String(record.provider ?? record.payment_provider ?? "");
+  const provider =
+    providerRaw.toLowerCase() === "duitku" ? "duitku" : "midtrans";
+  const externalPaymentId = String(
+    record.external_payment_id ??
+      record.transaction_id ??
+      record.order_id ??
+      record.merchantOrderId ??
+      "",
+  ).trim();
+  const tenantId = String(record.tenant_id ?? record.tenantId ?? "").trim();
+  const notes = Number(record.notes ?? record.quota ?? 0);
+  const priceIdr = Number(record.price_idr ?? record.gross_amount ?? record.amount ?? 0);
+  const status = String(
+    record.status ?? record.transaction_status ?? record.resultCode ?? "",
+  ).toLowerCase();
+
+  if (externalPaymentId.length === 0 || tenantId.length === 0) {
+    throw new Error("QRIS webhook requires tenant_id and external payment id");
+  }
+
+  return {
+    provider,
+    externalPaymentId,
+    tenantId,
+    notes,
+    priceIdr,
+    status,
+  };
+}
+
+export function isSuccessfulQrisStatus(status: string): boolean {
+  return ["settlement", "capture", "success", "00", "paid"].includes(status);
 }

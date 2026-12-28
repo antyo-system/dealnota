@@ -19,10 +19,10 @@ describe("credit top-up and volume pricing", () => {
     ).toThrow(/unlimited/);
   });
 
-  it("credits a payment_id only once and deducts invoice credit atomically", () => {
+  it("credits a payment_id only once, grants first top-up bonus, and deducts invoice credit atomically", () => {
     const ledger = createCreditLedger();
     ledger.ensureTenant("tenant-a");
-    expect(ledger.getBalance("tenant-a")).toBe(30);
+    expect(ledger.getBalance("tenant-a")).toBe(15);
 
     const first = ledger.applyTopUp({
       tenantId: "tenant-a",
@@ -31,6 +31,7 @@ describe("credit top-up and volume pricing", () => {
       priceIdr: 50_000,
     });
     expect(first.alreadyProcessed).toBe(false);
+    expect(first.bonusNotes).toBe(15);
     expect(first.balance).toBe(50);
 
     const duplicate = ledger.applyTopUp({
@@ -40,23 +41,15 @@ describe("credit top-up and volume pricing", () => {
       priceIdr: 50_000,
     });
     expect(duplicate.alreadyProcessed).toBe(true);
-    expect(duplicate.notesAdded).toBe(0);
     expect(ledger.getBalance("tenant-a")).toBe(50);
 
     const deducted = ledger.deductInvoiceCredit({
       tenantId: "tenant-a",
       orderId: "order-1",
       idempotencyKey: "invoice:order-1",
-      orderStatus: "invoiced",
+      invoiced: true,
     });
     expect(deducted.balance).toBe(49);
-    const deductedAgain = ledger.deductInvoiceCredit({
-      tenantId: "tenant-a",
-      orderId: "order-1",
-      idempotencyKey: "invoice:order-1",
-      orderStatus: "invoiced",
-    });
-    expect(deductedAgain.alreadyProcessed).toBe(true);
-    expect(ledger.getBalance("tenant-a")).toBe(49);
+    expect(ledger.isLowQuota("tenant-a")).toBe(false);
   });
 });

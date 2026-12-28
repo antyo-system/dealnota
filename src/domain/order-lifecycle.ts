@@ -1,26 +1,27 @@
-import {
-  canTransition,
-  computeRemainingIdr,
-  initialOrderStatus,
-  type OrderStatus,
-} from "./order-schema";
+import { computeRemainingIdr } from "./order-schema";
 import { parseIndonesianIdr } from "./idr";
+import {
+  canTransitionOrder,
+  paymentStatusFromAmounts,
+  type DeliveryStatus,
+  type OrderLifecycleStatus,
+  type PaymentStatus,
+} from "./status-model";
 
 export type LifecycleOrder = {
   id: string;
   tenantId: string;
-  status: OrderStatus;
+  orderStatus: OrderLifecycleStatus;
+  deliveryStatus: DeliveryStatus;
+  paymentStatus: PaymentStatus;
+  invoicedAt: number | null;
+  orderVersion: number;
+  revisionCount: number;
   isPreorder: boolean;
   totalIdr: number;
   paidAmountIdr: number;
   cancellationReason: string | null;
-};
-
-export type PaymentRecord = {
-  orderId: string;
-  tenantId: string;
-  amountIdr: number;
-  idempotencyKey: string;
+  shortCode: string;
 };
 
 export function createLifecycleOrder(input: {
@@ -28,6 +29,7 @@ export function createLifecycleOrder(input: {
   tenantId: string;
   isPreorder: boolean;
   totalIdr: number;
+  shortCode?: string;
 }): LifecycleOrder {
   if (!Number.isInteger(input.totalIdr) || input.totalIdr < 0) {
     throw new Error("totalIdr must be a non-negative integer");
@@ -36,44 +38,73 @@ export function createLifecycleOrder(input: {
   return {
     id: input.id,
     tenantId: input.tenantId,
-    status: initialOrderStatus(input.isPreorder),
+    orderStatus: "draft",
+    deliveryStatus: "pending",
+    paymentStatus: "unpaid",
+    invoicedAt: null,
+    orderVersion: 1,
+    revisionCount: 0,
     isPreorder: input.isPreorder,
     totalIdr: input.totalIdr,
     paidAmountIdr: 0,
     cancellationReason: null,
+    shortCode: input.shortCode ?? "#100",
   };
 }
 
-export function transitionOrder(
-  order: LifecycleOrder,
-  to: OrderStatus,
-): LifecycleOrder {
-  if (!canTransition(order.status, to)) {
-    throw new Error(`cannot transition from ${order.status} to ${to}`);
+function bump(order: LifecycleOrder): LifecycleOrder {
+  return { ...order, orderVersion: order.orderVersion + 1 };
+}
+
+export function markAwaitingConfirmation(order: LifecycleOrder): LifecycleOrder {
+  if (order.orderStatus === "awaiting_confirmation") {
+    return order;
   }
-  return { ...order, status: to };
+  if (!canTransitionOrder(order.orderStatus, "awaiting_confirmation")) {
+    throw new Error(
+      `cannot transition from ${order.orderStatus} to awaiting_confirmation`,
+    );
+  }
+  return bump({ ...order, orderStatus: "awaiting_confirmation" });
 }
 
 export function confirmOrder(order: LifecycleOrder): LifecycleOrder {
-  if (order.status === "confirmed") {
+  if (order.orderStatus === "confirmed") {
     return order;
   }
-  return transitionOrder(order, "confirmed");
+  const ready =
+    order.orderStatus === "draft" ? markAwaitingConfirmation(order) : order;
+  if (!canTransitionOrder(ready.orderStatus, "confirmed")) {
+    throw new Error(`cannot transition from ${ready.orderStatus} to confirmed`);
+  }
+  return bump({ ...ready, orderStatus: "confirmed" });
 }
 
 export function markDelivered(order: LifecycleOrder): LifecycleOrder {
-  return transitionOrder(order, "delivered");
+  if (order.orderStatus === "cancelled") {
+    throw new Error("cancelled orders cannot be marked delivered");
+  }
+  if (order.deliveryStatus === "delivered") {
+    return order;
+  }
+  return bump({ ...order, deliveryStatus: "delivered" });
 }
 
-export function issueInvoice(order: LifecycleOrder): LifecycleOrder {
-  const invoiced = transitionOrder(order, "invoiced");
-  if (invoiced.paidAmountIdr === invoiced.totalIdr && invoiced.totalIdr > 0) {
-    return transitionOrder(invoiced, "paid");
+export function issueInvoice(
+  order: LifecycleOrder,
+  issuedAt: number,
+): LifecycleOrder {
+  if (order.orderStatus !== "confirmed") {
+    throw new Error("invoice can be issued only after the order is confirmed");
   }
-  if (invoiced.paidAmountIdr > 0) {
-    return transitionOrder(invoiced, "partially_paid");
+  if (order.invoicedAt !== null) {
+    return order;
   }
-  return invoiced;
+  return bump({
+    ...order,
+    invoicedAt: issuedAt,
+    paymentStatus: paymentStatusFromAmounts(order.totalIdr, order.paidAmountIdr),
+  });
 }
 
 export function parsePaymentCommand(text: string): {
@@ -98,7 +129,11 @@ export function parsePaymentCommand(text: string): {
   }
 
   const paymentMatch = lower.match(/^(dp|bayar)\s+(.+)$/);
-  if (!paymentMatch || paymentMatch[1] === undefined || paymentMatch[2] === undefined) {
+  if (
+    !paymentMatch ||
+    paymentMatch[1] === undefined ||
+    paymentMatch[2] === undefined
+  ) {
     return null;
   }
 
@@ -118,7 +153,7 @@ export function recordPartialPayment(
   order: LifecycleOrder,
   amountIdr: number,
 ): LifecycleOrder {
-  if (order.status === "cancelled" || order.status === "paid") {
+  if (order.orderStatus === "cancelled" || order.paymentStatus === "paid") {
     throw new Error("payments cannot be recorded for cancelled or paid orders");
   }
   if (!Number.isInteger(amountIdr) || amountIdr <= 0) {
@@ -132,57 +167,65 @@ export function recordPartialPayment(
 
   computeRemainingIdr(order.totalIdr, paidAmountIdr);
 
-  if (order.status === "invoiced" || order.status === "partially_paid") {
-    if (paidAmountIdr === order.totalIdr) {
-      return {
-        ...transitionOrder(order, "paid"),
-        paidAmountIdr,
-      };
-    }
-    const nextStatus =
-      order.status === "partially_paid"
-        ? order
-        : transitionOrder(order, "partially_paid");
-    return {
-      ...nextStatus,
-      paidAmountIdr,
-    };
-  }
-
-  return {
+  return bump({
     ...order,
     paidAmountIdr,
-  };
+    paymentStatus: paymentStatusFromAmounts(order.totalIdr, paidAmountIdr),
+  });
 }
 
 export function markPaid(order: LifecycleOrder): LifecycleOrder {
-  if (order.status === "cancelled") {
+  if (order.orderStatus === "cancelled") {
     throw new Error("cancelled orders cannot be marked paid");
   }
-  if (order.status === "paid") {
+  if (order.paymentStatus === "paid") {
     return order;
   }
-  if (order.status !== "invoiced" && order.status !== "partially_paid") {
+  if (order.invoicedAt === null) {
     throw new Error("lunas is allowed only after the invoice is issued");
   }
 
   const remainingIdr = computeRemainingIdr(order.totalIdr, order.paidAmountIdr);
   const paidAmountIdr = order.paidAmountIdr + remainingIdr;
-  return {
-    ...transitionOrder(order, "paid"),
+  return bump({
+    ...order,
     paidAmountIdr,
-  };
+    paymentStatus: "paid",
+  });
 }
 
 export function cancelOrder(
   order: LifecycleOrder,
   reason: string | null,
 ): LifecycleOrder {
-  if (order.status === "paid") {
+  if (order.paymentStatus === "paid") {
     throw new Error("paid orders cannot be cancelled");
   }
-  return {
-    ...transitionOrder(order, "cancelled"),
+  if (!canTransitionOrder(order.orderStatus, "cancelled") && order.orderStatus !== "confirmed") {
+    if (order.orderStatus === "cancelled") {
+      return order;
+    }
+  }
+  if (order.orderStatus === "cancelled") {
+    return order;
+  }
+  if (
+    order.orderStatus !== "draft" &&
+    order.orderStatus !== "awaiting_confirmation" &&
+    order.orderStatus !== "confirmed"
+  ) {
+    throw new Error(`cannot cancel order in status ${order.orderStatus}`);
+  }
+  return bump({
+    ...order,
+    orderStatus: "cancelled",
     cancellationReason: reason,
-  };
+  });
+}
+
+export function recordRevision(order: LifecycleOrder): LifecycleOrder {
+  return bump({
+    ...order,
+    revisionCount: order.revisionCount + 1,
+  });
 }
